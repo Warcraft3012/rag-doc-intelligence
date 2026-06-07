@@ -1,0 +1,88 @@
+"""
+src/api/schemas.py
+Pydantic v2 request and response models for the FastAPI layer.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from pydantic import BaseModel, Field, field_validator
+
+
+# ── Ingest ────────────────────────────────────────────────────────────────────
+
+class IngestURLsRequest(BaseModel):
+    urls: list[str] = Field(..., min_length=1, description="List of URLs to ingest")
+    collection: str | None = Field(None, description="Optional collection override")
+
+
+class IngestResponse(BaseModel):
+    doc_ids: list[str]
+    total_chunks: int
+    elapsed_seconds: float
+    errors: list[str] = Field(default_factory=list)
+    message: str
+
+
+# ── Query ─────────────────────────────────────────────────────────────────────
+
+class QueryRequest(BaseModel):
+    question: str = Field(..., min_length=3, max_length=1000)
+    top_k: int = Field(default=5, ge=1, le=20)
+    use_reranking: bool = Field(default=True)
+    filter_doc_id: str | None = Field(None, description="Restrict search to a single document")
+
+    @field_validator("question")
+    @classmethod
+    def question_not_empty(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("question must not be blank")
+        return v.strip()
+
+
+class CitationModel(BaseModel):
+    chunk_id: str
+    document: str
+    excerpt: str
+    score: float
+    rerank_score: float | None = None
+    source: str = ""
+
+
+class RetrievalDebugModel(BaseModel):
+    bm25_candidates: int
+    dense_candidates: int
+    rrf_candidates: int
+    reranking_used: bool
+    retrieval_latency_ms: float
+    component_latencies: dict[str, float]
+
+
+class QueryResponse(BaseModel):
+    answer: str
+    sources: list[CitationModel]
+    latency_ms: float
+    model: str
+    retrieval_debug: RetrievalDebugModel | None = None
+
+
+# ── Evaluate ──────────────────────────────────────────────────────────────────
+
+class EvaluateResponse(BaseModel):
+    baseline_retrieval: dict[str, Any]
+    hybrid_retrieval: dict[str, Any]
+    generation: dict[str, Any]
+    latency: dict[str, float]
+    delta: dict[str, Any]
+    metadata: dict[str, Any]
+
+
+# ── Health ────────────────────────────────────────────────────────────────────
+
+class HealthResponse(BaseModel):
+    status: str
+    collection_size: int
+    bm25_indexed: int
+    embedding_model: str
+    llm_model: str
+    version: str = "1.0.0"
