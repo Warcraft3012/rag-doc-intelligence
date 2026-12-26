@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -55,10 +56,12 @@ class RetrievalResult:
         text = self.text.removeprefix(f"{self.metadata.get('title')}\n")
         return {
             "chunk_id": self.chunk_id,
-            "excerpt": text[:400] + ("..." if len(text) > 400 else ""),
+            "excerpt": text,
             "score": round(self.score, 4),
             "document": self.metadata.get("title", self.metadata.get("doc_id", "Unknown")),
             "source": self.metadata.get("source", ""),
+            "bm25_rank": self.bm25_rank,
+            "dense_rank": self.dense_rank,
             "rerank_score": round(self.rerank_score, 4) if self.rerank_score is not None else None,
         }
 
@@ -74,6 +77,17 @@ class RetrievalDebugInfo:
     reranking_used: bool
     latency_ms: float
     component_latencies: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class SearchStep:
+    """One finished step of a search, for showing it live."""
+    name: str                           # keyword | meaning | merge | rerank
+    ms: float
+    results: list[Any]                  # best first; all have chunk_id, text and metadata
+
+
+Steps = Generator[SearchStep, None, tuple[list[RetrievalResult], RetrievalDebugInfo]]
 
 
 class HybridRetriever:
@@ -110,8 +124,24 @@ class HybridRetriever:
         use_reranking: bool = True,
         doc_id: str | None = None,
     ) -> tuple[list[RetrievalResult], RetrievalDebugInfo]:
+        """The whole search in one call. Same arguments and result as `retrieve_steps`."""
+        steps = self.retrieve_steps(query, top_k, use_reranking, doc_id)
+        while True:
+            try:
+                next(steps)
+            except StopIteration as finished:
+                results, debug = finished.value
+                return results, debug
+
+    def retrieve_steps(
+        self,
+        query: str,
+        top_k: int = 5,
+        use_reranking: bool = True,
+        doc_id: str | None = None,
+    ) -> Steps:
         """
-        Full hybrid retrieval pipeline.
+        Full hybrid retrieval pipeline, yielding each step as it finishes.
 
         Parameters
         ----------
@@ -135,6 +165,7 @@ class HybridRetriever:
             else []
         )
         component_latencies["bm25_ms"] = (time.perf_counter() - t0) * 1000
+        yield SearchStep("keyword", component_latencies["bm25_ms"], bm25_results)
 
         # ── Stage 2: Dense vector search ─────────────────────────────────────
         t0 = time.perf_counter()
@@ -142,6 +173,7 @@ class HybridRetriever:
             query, top_k=self.fetch_k, filter_metadata={"doc_id": doc_id} if doc_id else None
         )
         component_latencies["dense_ms"] = (time.perf_counter() - t0) * 1000
+        yield SearchStep("meaning", component_latencies["dense_ms"], dense_results)
 
         # ── Stage 3: RRF fusion ───────────────────────────────────────────────
         t0 = time.perf_counter()
@@ -151,6 +183,19 @@ class HybridRetriever:
         # Build lookup maps for rank tracking
         bm25_rank_map = {r.chunk_id: i for i, r in enumerate(bm25_results)}
         dense_rank_map = {r.chunk_id: i for i, r in enumerate(dense_results)}
+        merged = [
+            RetrievalResult(
+                chunk_id=cid,
+                text=data["text"],
+                score=data["rrf_score"],
+                metadata=data["metadata"],
+                bm25_rank=bm25_rank_map.get(cid),
+                dense_rank=dense_rank_map.get(cid),
+                rrf_score=data["rrf_score"],
+            )
+            for cid, data in fused.items()
+        ]
+        yield SearchStep("merge", component_latencies["fusion_ms"], merged)
 
         # ── Stage 4: Cross-encoder re-ranking (optional) ──────────────────────
         t0 = time.perf_counter()
@@ -188,22 +233,11 @@ class HybridRetriever:
                     )
                 )
         else:
-            # No reranking: return top-k from RRF directly
-            for chunk_id, data in list(fused.items())[:top_k]:
-                final_results.append(
-                    RetrievalResult(
-                        chunk_id=chunk_id,
-                        text=data["text"],
-                        score=data["rrf_score"],
-                        metadata=data["metadata"],
-                        bm25_rank=bm25_rank_map.get(chunk_id),
-                        dense_rank=dense_rank_map.get(chunk_id),
-                        rrf_score=data["rrf_score"],
-                        rerank_score=None,
-                    )
-                )
+            final_results = merged[:top_k]
 
         component_latencies["rerank_ms"] = (time.perf_counter() - t0) * 1000
+        if use_reranking and self.reranker is not None:
+            yield SearchStep("rerank", component_latencies["rerank_ms"], final_results)
         total_latency = (time.perf_counter() - t_start) * 1000
 
         debug = RetrievalDebugInfo(

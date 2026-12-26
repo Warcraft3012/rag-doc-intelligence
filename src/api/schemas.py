@@ -44,8 +44,17 @@ class CitationModel(BaseModel):
     document: str
     excerpt: str
     score: float
+    bm25_rank: int | None = Field(None, description="Position in the keyword search, from 0")
+    dense_rank: int | None = Field(None, description="Position in the meaning search, from 0")
     rerank_score: float | None = None
     source: str = ""
+
+
+class SentenceCheckModel(BaseModel):
+    text: str
+    supported: bool
+    score: float
+    source: int = Field(description="Number of the best matching source, from 1")
 
 
 class RetrievalDebugModel(BaseModel):
@@ -64,6 +73,7 @@ Status = Literal["answered", "no_evidence", "llm_unavailable"]
 class QueryResponse(BaseModel):
     status: Status
     answer: str
+    checks: list[SentenceCheckModel] = Field(default_factory=list)
     sources: list[CitationModel]
     latency_ms: float
     model: str

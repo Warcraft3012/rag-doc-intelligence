@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import chromadb
 
 from configs.settings import Settings
+from src.generation.checker import AnswerChecker
 from src.generation.generator import RAGGenerator, create_llm
 from src.ingestion.chunker import DocumentChunker
 from src.ingestion.embedder import Embedder
@@ -27,6 +28,7 @@ class Components:
     pipeline: IngestionPipeline
     retriever: HybridRetriever
     generator: RAGGenerator
+    checker: AnswerChecker | None
 
 
 def build_pipeline(settings: Settings) -> IngestionPipeline:
@@ -55,4 +57,10 @@ def build_components(settings: Settings) -> Components:
         fetch_k=settings.retrieval_fetch_k,
         rerank_k=settings.rerank_k,
     )
-    return Components(pipeline, retriever, RAGGenerator(*create_llm(settings)))
+    llm, model_name = create_llm(settings)
+    checker = (
+        AnswerChecker(pipeline.embedder, settings.checker_model, settings.min_support)
+        if llm and settings.checker_model
+        else None
+    )
+    return Components(pipeline, retriever, RAGGenerator(llm, model_name), checker)
