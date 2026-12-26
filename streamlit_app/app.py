@@ -5,9 +5,11 @@ Production-style Streamlit UI for the RAG Document Intelligence Platform.
 Connects to the FastAPI backend via HTTP.
 """
 
-import time
-import streamlit as st
+import html
+import os
+
 import httpx
+import streamlit as st
 
 # ── Page config ───────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -17,14 +19,14 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-API_BASE = "http://localhost:8000"
+API_BASE = os.environ.get("API_BASE", "http://localhost:8000")
 
 # ── Custom CSS ────────────────────────────────────────────────────────────────
 st.markdown("""
 <style>
     .main { background-color: #0f1117; }
     .stApp { background-color: #0f1117; }
-    
+
     .metric-card {
         background: #1a1d29;
         border: 1px solid #2d3145;
@@ -43,7 +45,7 @@ st.markdown("""
         text-transform: uppercase;
         letter-spacing: 1px;
     }
-    
+
     .citation-card {
         background: #1a1d29;
         border-left: 3px solid #7c6bff;
@@ -67,16 +69,7 @@ st.markdown("""
         color: #7c6bff;
         margin-top: 6px;
     }
-    
-    .answer-box {
-        background: #1a1d29;
-        border: 1px solid #2d3145;
-        border-radius: 8px;
-        padding: 20px;
-        line-height: 1.7;
-        color: #e0e4ff;
-    }
-    
+
     .latency-badge {
         display: inline-block;
         background: #7c6bff22;
@@ -87,10 +80,10 @@ st.markdown("""
         font-size: 12px;
         font-weight: 600;
     }
-    
+
     .status-ok { color: #4ade80; }
     .status-error { color: #f87171; }
-    
+
     div[data-testid="stMarkdownContainer"] p { color: #c9cde0; }
 </style>
 """, unsafe_allow_html=True)
@@ -106,19 +99,33 @@ def get_health() -> dict | None:
         return None
 
 
+def error_text(error: httpx.HTTPError) -> str:
+    if not isinstance(error, httpx.HTTPStatusError):
+        return "The API could not be reached. Is it running?"
+    try:
+        detail = error.response.json()["detail"]
+    except (ValueError, KeyError):
+        detail = None
+    return detail if isinstance(detail, str) else f"The API answered {error.response.status_code}."
+
+
+def show_ingest_result(result: dict) -> None:
+    st.success(f"{result['message']} in {result['elapsed_seconds']}s")
+    for problem in result["errors"]:
+        st.warning(problem)
+
+
 def query_api(question: str, top_k: int, use_reranking: bool) -> dict | None:
     try:
         r = httpx.post(
             f"{API_BASE}/query",
             json={"question": question, "top_k": top_k, "use_reranking": use_reranking},
-            timeout=30.0,
+            timeout=180.0,
         )
         r.raise_for_status()
         return r.json()
-    except httpx.HTTPStatusError as e:
-        st.error(f"API error {e.response.status_code}: {e.response.text}")
-    except Exception as e:
-        st.error(f"Connection error: {e}")
+    except httpx.HTTPError as e:
+        st.error(error_text(e))
     return None
 
 
@@ -131,18 +138,18 @@ def ingest_urls_api(urls: list[str]) -> dict | None:
         )
         r.raise_for_status()
         return r.json()
-    except Exception as e:
-        st.error(f"Ingestion error: {e}")
+    except httpx.HTTPError as e:
+        st.error(error_text(e))
     return None
 
 
 def get_eval_results() -> dict | None:
     try:
-        r = httpx.get(f"{API_BASE}/evaluate", timeout=300.0)
+        r = httpx.get(f"{API_BASE}/evaluate", timeout=10.0)
         r.raise_for_status()
         return r.json()
-    except Exception as e:
-        st.error(f"Eval error: {e}")
+    except httpx.HTTPError as e:
+        st.error(error_text(e))
     return None
 
 
@@ -154,10 +161,13 @@ with st.sidebar:
 
     health = get_health()
     if health:
-        st.markdown(f'<span class="status-ok">● API Online</span>', unsafe_allow_html=True)
+        st.markdown('<span class="status-ok">● API Online</span>', unsafe_allow_html=True)
         st.caption(f"📚 {health['collection_size']} chunks indexed")
         st.caption(f"🔤 BM25: {health['bm25_indexed']} docs")
-        st.caption(f"🤖 {health['llm_model']}")
+        if health["llm_model"] == "none":
+            st.caption("🤖 No answer model: search only")
+        else:
+            st.caption(f"🤖 {health['llm_model']}")
     else:
         st.markdown('<span class="status-error">● API Offline</span>', unsafe_allow_html=True)
         st.warning("Start the FastAPI backend:\n```\nuvicorn src.api.main:app --reload\n```")
@@ -168,7 +178,7 @@ with st.sidebar:
     use_reranking = st.toggle("Cross-encoder reranking", value=True)
 
     if use_reranking:
-        st.caption("✓ Using `ms-marco-MiniLM-L-6-v2`")
+        st.caption(f"✓ Using `{health['reranker_model']}`" if health else "")
     else:
         st.caption("Using RRF fusion only (faster)")
 
@@ -184,7 +194,7 @@ with st.sidebar:
 
 if page == "💬 Q&A":
     st.title("💬 Ask Your Documents")
-    st.caption("Powered by hybrid BM25 + dense retrieval · cross-encoder reranking · Llama 3.1")
+    st.caption("Powered by hybrid BM25 + dense retrieval · cross-encoder reranking")
 
     # Example queries
     st.markdown("**Example queries:**")
@@ -195,9 +205,8 @@ if page == "💬 Q&A":
         "What are protocols vs ABCs in Python typing?",
         "How does yield from work?",
     ]
-    cols = st.columns(len(examples))
-    for col, ex in zip(cols, examples):
-        if col.button(ex[:30] + "…", use_container_width=True, key=ex):
+    for ex in examples:
+        if st.button(ex, key=ex):
             st.session_state["prefill"] = ex
 
     question = st.text_area(
@@ -207,14 +216,12 @@ if page == "💬 Q&A":
         placeholder="Ask anything about the ingested documents...",
     )
 
-    if st.button("🔍 Search & Answer", type="primary", use_container_width=True):
+    if st.button("🔍 Search & Answer", type="primary", width="stretch"):
         if not question.strip():
             st.warning("Please enter a question.")
         else:
             with st.spinner("Retrieving and generating..."):
-                t0 = time.time()
                 result = query_api(question.strip(), top_k, use_reranking)
-                elapsed = (time.time() - t0) * 1000
 
             if result:
                 # ── Answer ────────────────────────────────────────────────────
@@ -222,10 +229,12 @@ if page == "💬 Q&A":
 
                 with col1:
                     st.markdown("### Answer")
-                    st.markdown(
-                        f'<div class="answer-box">{result["answer"]}</div>',
-                        unsafe_allow_html=True,
-                    )
+                    # Plain markdown: text from a document or the model must never run as HTML
+                    with st.container(border=True):
+                        if result["status"] == "answered":
+                            st.markdown(result["answer"])
+                        else:
+                            st.info(result["answer"])
                     st.markdown(
                         f'<span class="latency-badge">⚡ {result["latency_ms"]:.0f}ms end-to-end</span>',
                         unsafe_allow_html=True,
@@ -234,7 +243,7 @@ if page == "💬 Q&A":
                 # ── Sources ───────────────────────────────────────────────────
                 with col2:
                     st.markdown("### Sources")
-                    for i, src in enumerate(result["sources"], 1):
+                    for src in result["sources"]:
                         score_display = (
                             f"Rerank: {src['rerank_score']:.3f}"
                             if src.get("rerank_score") is not None
@@ -242,8 +251,8 @@ if page == "💬 Q&A":
                         )
                         st.markdown(f"""
 <div class="citation-card">
-    <div class="citation-title">📄 {src['document']}</div>
-    <div class="citation-excerpt">{src['excerpt'][:180]}...</div>
+    <div class="citation-title">📄 {html.escape(src['document'])}</div>
+    <div class="citation-excerpt">{html.escape(' '.join(src['excerpt'].split())[:180])}...</div>
     <div class="citation-score">{score_display}</div>
 </div>""", unsafe_allow_html=True)
 
@@ -285,12 +294,7 @@ elif page == "📥 Ingest":
                 with st.spinner(f"Ingesting {len(urls)} URLs..."):
                     result = ingest_urls_api(urls)
                 if result:
-                    st.success(result["message"])
-                    st.json({
-                        "documents": result["doc_ids"],
-                        "chunks": result["total_chunks"],
-                        "time_s": result["elapsed_seconds"],
-                    })
+                    show_ingest_result(result)
 
     with tab2:
         uploaded = st.file_uploader(
@@ -304,66 +308,39 @@ elif page == "📥 Ingest":
                 try:
                     r = httpx.post(f"{API_BASE}/ingest/files", files=files, timeout=120.0)
                     r.raise_for_status()
-                    result = r.json()
-                    st.success(result["message"])
-                except Exception as e:
-                    st.error(f"Upload failed: {e}")
+                    show_ingest_result(r.json())
+                except httpx.HTTPError as e:
+                    st.error(error_text(e))
 
 elif page == "📊 Evaluation":
-    st.title("📊 Evaluation Dashboard")
-    st.caption("Baseline (dense-only) vs Hybrid (BM25 + dense + cross-encoder rerank)")
-
-    if st.button("▶ Run Evaluation Pipeline", type="primary"):
-        with st.spinner("Running evaluation — this takes 1–3 minutes..."):
-            result = get_eval_results()
-
-        if result:
-            st.session_state["eval_result"] = result
-            st.success("Evaluation complete!")
-
-    if "eval_result" in st.session_state:
-        result = st.session_state["eval_result"]
-        delta = result.get("delta", {})
-
-        st.markdown("### Retrieval Quality: Hybrid vs Baseline")
-        k_values = [1, 3, 5]
-        cols = st.columns(len(k_values))
-
-        for col, k in zip(cols, k_values):
-            p_key = f"precision@{k}"
-            n_key = f"ndcg@{k}"
-            if p_key in delta:
-                d = delta[p_key]
-                col.metric(
-                    f"Precision@{k}",
-                    f"{d['hybrid']:.3f}",
-                    delta=f"+{d['pct_gain']:.1f}% vs baseline",
-                )
-            if n_key in delta:
-                d = delta[n_key]
-                col.metric(
-                    f"NDCG@{k}",
-                    f"{d['hybrid']:.3f}",
-                    delta=f"+{d['pct_gain']:.1f}% vs baseline",
-                )
-
-        st.markdown("---")
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.markdown("### Generation Quality")
-            gen = result.get("generation", {}).get("bert_score", {})
-            st.metric("BERTScore F1", f"{gen.get('f1', 0):.3f}")
-            st.metric("BERTScore Precision", f"{gen.get('precision', 0):.3f}")
-            st.metric("BERTScore Recall", f"{gen.get('recall', 0):.3f}")
-
-        with col2:
-            st.markdown("### Latency")
-            lat = result.get("latency", {})
-            st.metric("Avg Latency", f"{lat.get('avg_ms', 0):.0f}ms")
-            st.metric("P95 Latency", f"{lat.get('p95_ms', 0):.0f}ms")
-            target = "✅ Under 2s SLA" if lat.get("avg_ms", 9999) < 2000 else "❌ Over 2s SLA"
-            st.markdown(f"**Target:** {target}")
-
-        with st.expander("📋 Full metrics JSON"):
-            st.json(result)
+    st.title("📊 Accuracy and Speed")
+    report = get_eval_results()
+    if report:
+        st.caption(
+            f"{report['num_questions']} questions over {report['corpus_chunks']} passages, "
+            f"measured {report['created'][:10]}. Repeat it with `python scripts/run_eval.py`."
+        )
+        st.markdown("### How often is the answer among the passages found?")
+        st.table([
+            {
+                "Search": name,
+                "First result": f"{m['hit@1']:.0%}",
+                "Top 3": f"{m['hit@3']:.0%}",
+                "Top 5": f"{m['hit@5']:.0%}",
+                "Typical time": f"{m['median_ms']:.0f} ms",
+            }
+            for name, m in report["modes"].items()
+        ])
+        refusal = report["refusal"]
+        st.markdown("### Does it admit when the documents don't have the answer?")
+        c1, c2 = st.columns(2)
+        c1.metric(
+            "Unanswerable, refused",
+            f"{refusal['unanswerable_refused']} of {refusal['unanswerable_total']}",
+        )
+        c2.metric(
+            "Answerable, refused",
+            f"{refusal['answerable_wrongly_refused']} of {report['num_questions']}",
+        )
+        with st.expander("Full report"):
+            st.json(report)

@@ -1,92 +1,427 @@
-[
-  {
-    "query_id": "q001",
-    "question": "What does PEP 572 introduce and what is the walrus operator?",
-    "relevant_chunk_ids": ["pep-0572__chunk_0001", "pep-0572__chunk_0002", "pep-0572__chunk_0003"],
-    "reference_answer": "PEP 572 introduces assignment expressions, also known as the walrus operator ':='. It allows you to assign a value to a variable as part of a larger expression, for example in while loops or comprehensions. The syntax is 'name := expression'."
-  },
-  {
-    "query_id": "q002",
-    "question": "What are Python dataclasses and how do they simplify class definitions?",
-    "relevant_chunk_ids": ["pep-0557__chunk_0000", "pep-0557__chunk_0001", "pep-0557__chunk_0002"],
-    "reference_answer": "PEP 557 introduces dataclasses, a decorator and functions for automatically adding special methods like __init__, __repr__, and __eq__ to user-defined classes. They reduce boilerplate for classes that primarily store data."
-  },
-  {
-    "query_id": "q003",
-    "question": "How does structural pattern matching work in Python?",
-    "relevant_chunk_ids": ["pep-0634__chunk_0000", "pep-0634__chunk_0001", "pep-0636__chunk_0000"],
-    "reference_answer": "PEP 634 introduces structural pattern matching with the match statement and case clauses. It allows matching against the structure of an object, supporting sequence patterns, mapping patterns, class patterns, and guard conditions."
-  },
-  {
-    "query_id": "q004",
-    "question": "What is the purpose of f-strings and how were they introduced?",
-    "relevant_chunk_ids": ["pep-0498__chunk_0000", "pep-0498__chunk_0001"],
-    "reference_answer": "PEP 498 introduced literal string interpolation, or f-strings. They allow embedding expressions inside string literals using curly braces prefixed with 'f'. For example: f'Hello {name}'. They are evaluated at runtime and provide a more readable alternative to .format()."
-  },
-  {
-    "query_id": "q005",
-    "question": "What are type hints in Python and which PEP introduced them?",
-    "relevant_chunk_ids": ["pep-0484__chunk_0000", "pep-0484__chunk_0001", "pep-0484__chunk_0002"],
-    "reference_answer": "PEP 484 introduced type hints, a standard syntax for annotating function arguments and return values with type information. Type hints are not enforced at runtime but can be used by static type checkers like mypy. They use the typing module for complex types."
-  },
-  {
-    "query_id": "q006",
-    "question": "What is the yield from syntax and what does PEP 380 propose?",
-    "relevant_chunk_ids": ["pep-0380__chunk_0000", "pep-0380__chunk_0001"],
-    "reference_answer": "PEP 380 introduces the 'yield from' syntax, which allows a generator to delegate to a sub-generator. It simplifies the implementation of generators that call other generators, handling the full protocol including sending values and throwing exceptions."
-  },
-  {
-    "query_id": "q007",
-    "question": "How do Python virtual environments work according to PEP 405?",
-    "relevant_chunk_ids": ["pep-0405__chunk_0000", "pep-0405__chunk_0001"],
-    "reference_answer": "PEP 405 defines Python virtual environments as lightweight, isolated Python installations. Each virtual environment has its own Python binary and site-packages directory, allowing different projects to have different dependency versions without conflicts."
-  },
-  {
-    "query_id": "q008",
-    "question": "What are protocols in Python typing and how do they differ from ABCs?",
-    "relevant_chunk_ids": ["pep-0544__chunk_0000", "pep-0544__chunk_0001"],
-    "reference_answer": "PEP 544 introduces Protocols for structural subtyping (static duck typing). Unlike ABCs which require explicit registration or inheritance, a class satisfies a Protocol if it implements the required methods and attributes, regardless of its inheritance chain."
-  },
-  {
-    "query_id": "q009",
-    "question": "What does PEP 8 say about code style and naming conventions?",
-    "relevant_chunk_ids": ["pep-0008__chunk_0002", "pep-0008__chunk_0003", "pep-0008__chunk_0004"],
-    "reference_answer": "PEP 8 is Python's style guide. It recommends 4-space indentation, maximum line length of 79 characters, snake_case for functions and variables, CamelCase for classes, and UPPER_CASE for constants. It emphasizes readability and consistency."
-  },
-  {
-    "query_id": "q010",
-    "question": "What is async and await in Python and which PEP introduced coroutines?",
-    "relevant_chunk_ids": ["pep-0492__chunk_0000", "pep-0492__chunk_0001", "pep-0492__chunk_0002"],
-    "reference_answer": "PEP 492 introduced native coroutines with async and await syntax. The 'async def' keyword defines a coroutine function, and 'await' suspends execution until an awaitable completes. This enables writing asynchronous code that looks like synchronous code."
-  },
-  {
-    "query_id": "q011",
-    "question": "What is the union type syntax introduced for type annotations?",
-    "relevant_chunk_ids": ["pep-0604__chunk_0000", "pep-0604__chunk_0001"],
-    "reference_answer": "PEP 604 allows writing union types as X | Y instead of the verbose Union[X, Y] from the typing module. For example, 'int | str' is equivalent to 'Union[int, str]', and 'int | None' is equivalent to 'Optional[int]'."
-  },
-  {
-    "query_id": "q012",
-    "question": "What are exception groups and how does PEP 654 introduce them?",
-    "relevant_chunk_ids": ["pep-0654__chunk_0000", "pep-0654__chunk_0001"],
-    "reference_answer": "PEP 654 introduces ExceptionGroup, a new exception type that wraps multiple exceptions. It also introduces the 'except*' syntax for handling exception groups, enabling frameworks like asyncio to report multiple concurrent failures in a single raise."
-  },
-  {
-    "query_id": "q013",
-    "question": "What is TypedDict and how is it used for typed dictionaries?",
-    "relevant_chunk_ids": ["pep-0589__chunk_0000", "pep-0589__chunk_0001"],
-    "reference_answer": "PEP 589 introduces TypedDict, which allows defining dictionary types with specific key-value type constraints. Unlike regular dicts, TypedDict lets type checkers verify that dictionaries have the correct keys and value types at static analysis time."
-  },
-  {
-    "query_id": "q014",
-    "question": "How does pathlib improve file path handling in Python?",
-    "relevant_chunk_ids": ["pep-0428__chunk_0000", "pep-0428__chunk_0001"],
-    "reference_answer": "PEP 428 introduces the pathlib module with an object-oriented interface for file system paths. The Path class provides methods like .read_text(), .write_text(), .glob(), and operators like '/' for joining paths, replacing string-based os.path manipulation."
-  },
-  {
-    "query_id": "q015",
-    "question": "What are positional-only parameters in Python function signatures?",
-    "relevant_chunk_ids": ["pep-0570__chunk_0000", "pep-0570__chunk_0001"],
-    "reference_answer": "PEP 570 introduces positional-only parameters using a '/' separator in function signatures. Parameters before '/' can only be passed positionally, not as keyword arguments. This matches C extension function behaviour and allows cleaner APIs."
-  }
-]
+{
+  "about": "80 questions written by a local qwen3:4b model, each with the sentence that answers it copied word for word from the document, plus 20 questions the documents do not answer.",
+  "answerable": [
+    {
+      "question": "What naming conventions should be used for public API components to ensure consistency and clarity?",
+      "evidence": "Overriding Principle Names that are visible to the user as public parts of the API should follow conventions that reflect usage rather than implementation.",
+      "doc_id": "pep-0008"
+    },
+    {
+      "question": "Why should triple quotes be used for docstrings even when the string fits on one line?",
+      "evidence": "Triple quotes are used even though the string fits on one line. This makes it easy to later expand it.",
+      "doc_id": "pep-0257"
+    },
+    {
+      "question": "Why does Python hide the loop variable in list comprehensions?",
+      "evidence": "The loop variable (if it is a simple variable or a tuple of simple variables) is not exposed to the surrounding function.",
+      "doc_id": "pep-0289"
+    },
+    {
+      "question": "Why were absolute imports introduced in Python 2.4?",
+      "evidence": "Rationale for Absolute Imports In Python 2.4 and earlier, if you’re readin",
+      "doc_id": "pep-0328"
+    },
+    {
+      "question": "What happens when a generator raises StopIteration?",
+      "evidence": "If it raises StopIteration, the slot is cleared and the main generator is resumed.",
+      "doc_id": "pep-0380"
+    },
+    {
+      "question": "How can a developer ensure that a virtual environment is isolated from the system-level site-packages directories by default?",
+      "evidence": "Isolation from system site-packages By default, a virtual environment is entirely isolated from the system-level site",
+      "doc_id": "pep-0405"
+    },
+    {
+      "question": "How can I ensure that the child package is correctly imported when both parent and child packages are namespace packages with different directory structures and no __init__.py files?",
+      "evidence": "parent . child . __path__ _NamespacePath(['Lib/test/namespace_pkgs/project1/parent/child', 'Lib/test/namespace_pkgs/project2/parent/child'])",
+      "doc_id": "pep-0420"
+    },
+    {
+      "question": "What is the purpose of using forward slashes in the repr() of a path on Windows?",
+      "evidence": "The repr() of a path always uses forward slashes, even under Windows, for readability and to remind users that forward slashes are ok: >>> p = PureWindowsPath ( 'c:/Windows' ) >>> p PureWindowsPath('c:/Windows')",
+      "doc_id": "pep-0428"
+    },
+    {
+      "question": "How do I add overloaded implementations to a function decorated with singledispatch?",
+      "evidence": "@fun . register ( int ) ... def _ ( arg , verbose = False ): ... if verbose : ... print ( \"Strength in numbers, eh?\" , end = \" \" ) ... print ( arg )",
+      "doc_id": "pep-0443"
+    },
+    {
+      "question": "Why does a TypeError occur when a positional argument is given both positionally and by keyword in a function call?",
+      "evidence": "Currently, if an argument is given multiple times — such as a positional argument given both positionally and by keyword — a TypeError is raised.",
+      "doc_id": "pep-0448"
+    },
+    {
+      "question": "Why does numpy.matrix remain supported in numpy despite being buggy and disrecommended by the community?",
+      "evidence": "This pedagogical use case is, in fact, the only reason numpy.matrix remains a supported part of numpy.",
+      "doc_id": "pep-0465"
+    },
+    {
+      "question": "What happens when a native coroutine is garbage collected without being awaited?",
+      "evidence": "a RuntimeWarning is raised if it was never awaited on",
+      "doc_id": "pep-0492"
+    },
+    {
+      "question": "Why does using variable annotations improve stubs?",
+      "evidence": "Migrating typeshed to use the variable annotation syntax instead of type comments would improve readability of stubs.",
+      "doc_id": "pep-0526"
+    },
+    {
+      "question": "How can a developer ensure that a subclass correctly implements an abstract method without causing unintended protocol behavior?",
+      "evidence": "The semantics of @abstractmethod is not changed, all of them must be implemented by an explicit subclass before it can be instantiated.",
+      "doc_id": "pep-0544"
+    },
+    {
+      "question": "What specific issue did Guido van Rossum raise about using string literals for type annotations in Python?",
+      "evidence": "One thing that comes to mind is that it’s a very random change to the language. It might be usefu",
+      "doc_id": "pep-0563"
+    },
+    {
+      "question": "Why does renaming parameters in a subclass method cause a runtime error when used with a base class method?",
+      "evidence": "def func ( x : Base ): x . meth ( arg = 12 ) func ( Sub ()) # Runtime error",
+      "doc_id": "pep-0570"
+    },
+    {
+      "question": "Why does the code try to match pattern2 even if pattern1 has a match?",
+      "evidence": "This code tries to match pattern2 even if pattern1 has a match (in which case the match on pattern2 is never used).",
+      "doc_id": "pep-0572"
+    },
+    {
+      "question": "What is the correct way to use the Final type in Python without causing errors?",
+      "evidence": "Final may only be used as the outermost type in assignments or variable annotations.",
+      "doc_id": "pep-0591"
+    },
+    {
+      "question": "What is the purpose of the Annotated type in the typing module?",
+      "evidence": "Rationale This PEP adds an Annotated type to the typing module to decorate existing types with context-specific metadata.",
+      "doc_id": "pep-0593"
+    },
+    {
+      "question": "Why does the `|` operator return different results when used with `C` and `int`?",
+      "evidence": "C | int 'Hello' >>> int | C typing.Union[int, __main__.C] >>> Union [ C , int ] typing.Union[__main__.C, int]",
+      "doc_id": "pep-0604"
+    },
+    {
+      "question": "What is the issue with using lstrip and rstrip in the context of string manipulation in Python?",
+      "evidence": "lstrip takes a string as its argument, it could be viewed as taking an iterable of len",
+      "doc_id": "pep-0616"
+    },
+    {
+      "question": "Why do idiomatic tricks like unpacking into zip and chunking data with zip cause silent errors in code?",
+      "evidence": "Perhaps most convincingly, the use of zip in the standard-library ast module created a bug in literal_eval which silently dropped parts of malformed nodes : >>> from ast import",
+      "doc_id": "pep-0618"
+    },
+    {
+      "question": "Why does a wildcard pattern always succeed?",
+      "evidence": "Wildcard Pattern Syntax: wildcard_pattern : \"_\" A wildcard pattern always succeeds.",
+      "doc_id": "pep-0634"
+    },
+    {
+      "question": "What happens when a pattern matches a subject with exactly two elements?",
+      "evidence": "In this case, if the list has two elements, it will bind action = subject[0] and obj = subject[1]",
+      "doc_id": "pep-0636"
+    },
+    {
+      "question": "Why was the proposal to conditionally apply type guards rejected?",
+      "evidence": "This proposal was rejected because it added complexity, inconsistency, and opened up additional questions about the proper behavior if the type of the expression was of composite types like unions or type variables with multiple constraints",
+      "doc_id": "pep-0647"
+    },
+    {
+      "question": "How do Python function annotations work?",
+      "evidence": "This allowed specifying a Python value that would be associated with a parameter of a Python function, or with the value that function returns.",
+      "doc_id": "pep-0649"
+    },
+    {
+      "question": "Why does using Self as the return type help with type inference in Python's type annotations?",
+      "evidence": "By annotating the return type as Self , we no longer have to declare a TypeVar with an explicit bound on the base class.",
+      "doc_id": "pep-0673"
+    },
+    {
+      "question": "What is the difference between the two `rpartition` methods in the string class?",
+      "evidence": "@overload def rpartition ( self : LiteralString , __sep : LiteralString ) -> tuple [ LiteralString , LiteralString , LiteralString ]: ... @overload def rpartition ( self , __sep : str ) -> tuple [ str , str , str ]: ...",
+      "doc_id": "pep-0675"
+    },
+    {
+      "question": "Why were angle brackets rejected for type parameter declarations in Python?",
+      "evidence": "We explored the use of angle brackets for type parameter declarations in Python, but we ultimately rejected it for two reasons.",
+      "doc_id": "pep-0695"
+    },
+    {
+      "question": "What is the estimated time for the @overrides.overrides implementation and how might it impact large codebases?",
+      "evidence": "We estimate the @overrides.overrides implementation takes around 100 microseconds, which is fast but could still add up to a second or more of extra initialization time in million-plus line codebases, which is exactly where we think @typing.override will be most useful.",
+      "doc_id": "pep-0698"
+    },
+    {
+      "question": "What is the new decorator added to the warnings module for marking deprecated features, and how can it be applied to different types of code elements?",
+      "evidence": "Specification A new decorator @deprecated() is added to the warnings module.",
+      "doc_id": "pep-0702"
+    },
+    {
+      "question": "Why should type checkers use practical approximations of types when narrowing?",
+      "evidence": "Type checkers should fall back on practical approximations of these types.",
+      "doc_id": "pep-0724"
+    },
+    {
+      "question": "How long can a council member serve consecutively before they must resign?",
+      "evidence": "There is an expectation that each member serves at most five consecutive years before resigning.",
+      "doc_id": "pep-0729"
+    },
+    {
+      "question": "Why should Python package names be short and in lowercase, and when is using underscores acceptable?",
+      "evidence": "Python packages should also have short, all-lowercase names, although the use of underscores is discouraged.",
+      "doc_id": "pep-0008"
+    },
+    {
+      "question": "Why does Python 2.4 and later issue a deprecation warning when a list comprehension’s loop variable has the same name as a variable in the surrounding scope?",
+      "evidence": "Python 2.4 and beyond should issue a deprecation warning if a list comprehension’s loop variable has the same name as a variable used in the immediately surrounding scope.",
+      "doc_id": "pep-0289"
+    },
+    {
+      "question": "Why is it difficult to implement packaging for end users using Python's import hooks?",
+      "evidence": "Yet the PEP 273 implementation can hardly be blamed for this: it is simply extremely hard to do, given the current state of import.c .",
+      "doc_id": "pep-0302"
+    },
+    {
+      "question": "What happens when a server or gateway receives an HTTP request from a client?",
+      "evidence": "The server or gateway invokes the application callable once for each request it receives from an HTTP client, that is directed at the application.",
+      "doc_id": "pep-0333"
+    },
+    {
+      "question": "How does a generator handle returning a value in Python?",
+      "evidence": "In a generator, the statement return value is semantically equivalent to raise StopIteration ( value ) except that, as currently, the exception cannot be caught by except clauses within the returning generator.",
+      "doc_id": "pep-0380"
+    },
+    {
+      "question": "How does the PurePath class handle path separators and special components like '.' and '..' in different operating systems?",
+      "evidence": "rePosixPath('setup.py') Extraneous path separators and \".\" components are eliminated: >>> PurePath ( 'a///b/c/./d/' ) PurePosixPath('a/b/c/d')",
+      "doc_id": "pep-0428"
+    },
+    {
+      "question": "How does the algorithm handle implicit ABCs for a class?",
+      "evidence": "Implicit ABCs for a given class (either registered or inferred from the presence of a special method like __len__() ) are inserted directly after the last ABC explicitly listed in the MRO of said class.",
+      "doc_id": "pep-0443"
+    },
+    {
+      "question": "How do function calls handle duplicate arguments when using both positional and keyword arguments?",
+      "evidence": "Currently, if an argument is given multiple times — such as a positional argument given both positionally and by keyword — a TypeError is raised.",
+      "doc_id": "pep-0448"
+    },
+    {
+      "question": "What is the default fallback directory for stub files that type checkers search for?",
+      "evidence": "shared/typehints/pythonX.Y/ (for some PythonX.Y as determined by the type checker, not just the installed version)",
+      "doc_id": "pep-0484"
+    },
+    {
+      "question": "What method is used to convert embedded values to strings within f-strings?",
+      "evidence": "it is guaranteed that any embedded value that is converted to a string will use that value’s __format__ method.",
+      "doc_id": "pep-0498"
+    },
+    {
+      "question": "What is the rule for using underscores in numeric literals with the b, x, and o format specifiers?",
+      "evidence": "For the b , x and o format specifiers, _ will be allowed and group by 4 digits.",
+      "doc_id": "pep-0515"
+    },
+    {
+      "question": "Why does the static type checker sometimes warn about variable annotations of the same variable with different types?",
+      "evidence": "a : int a : str # Static type checker may or may not warn about this.",
+      "doc_id": "pep-0526"
+    },
+    {
+      "question": "Why should a developer use explicit variance declarations instead of implicit ones in code?",
+      "evidence": "Finally, explicit is better than implicit in this case.",
+      "doc_id": "pep-0544"
+    },
+    {
+      "question": "How can a developer pass parameters to the __post_init__ function in a data class using InitVar?",
+      "evidence": "With InitVar s, __post_init__ functions can now take parameters. They are passed first",
+      "doc_id": "pep-0557"
+    },
+    {
+      "question": "What happens when a developer tries to use a nested class's field in a method's annotation without specifying the outer class?",
+      "evidence": "def method ( self ) -> D . field2 : # this FAILS, class D is local to C ...",
+      "doc_id": "pep-0563"
+    },
+    {
+      "question": "How can a developer ensure that a function's argument handling aligns with its defined contract?",
+      "evidence": "One can emulate these semantics in Python code by accepting (*args, **kwargs) and parsing the arguments manually.",
+      "doc_id": "pep-0570"
+    },
+    {
+      "question": "What is the purpose of the assignment-expression form in the context of the current guess being too large?",
+      "evidence": "while the current guess is too large, get a smaller guess",
+      "doc_id": "pep-0572"
+    },
+    {
+      "question": "Why do parameterized types not preserve their generic parameters when creating instances?",
+      "evidence": "Objects created with bare types and parameterized types are exactly the same.",
+      "doc_id": "pep-0585"
+    },
+    {
+      "question": "Why might a developer need to be cautious when using the clear() method on a dictionary?",
+      "evidence": "clear() is not safe since it could remove required keys, some of which may not be directly visible because of structural subtyping.",
+      "doc_id": "pep-0589"
+    },
+    {
+      "question": "What happens when a final attribute is declared in a class body without an initializer?",
+      "evidence": "A final attribute declared in a class body without an initializer must be initialized in the __init__ method (except in stub files)",
+      "doc_id": "pep-0591"
+    },
+    {
+      "question": "How can authors introduce new types in a way that maintains backward compatibility and works with existing tools?",
+      "evidence": "Ideally, authors should be able to introduce new types in a manner that allows for graceful degradation (e.g.: when clients do not have a custom mypy plugin ), which would lower the barrier to development and ensure some degree of backward compatibility.",
+      "doc_id": "pep-0593"
+    },
+    {
+      "question": "How does the new syntax handle type checking for unions when using isinstance and issubclass?",
+      "evidence": "str ( int | list [ str ]) # int | list[str] str ( int | int ) # int",
+      "doc_id": "pep-0604"
+    },
+    {
+      "question": "What happens when data length isn't a multiple of n in the second case?",
+      "evidence": "In the second case, data with a length that is not a multiple of n is often an error as well.",
+      "doc_id": "pep-0618"
+    },
+    {
+      "question": "How do guards function in case blocks and what happens if the guard expression raises an exception?",
+      "evidence": "If a guard is present on a case block, once the pattern or patterns in the case block succeed, the expression in the guard is evaluated. If this raises an exception, the exception bubbles up.",
+      "doc_id": "pep-0634"
+    },
+    {
+      "question": "What is the purpose of using a positional parameter as a shorthand in the context of built-in classes?",
+      "evidence": "For many builtin classes (see PEP 634 for the whole list), you can use a positional parameter as a shorthand, writing str(c) rather than str() as c .",
+      "doc_id": "pep-0636"
+    },
+    {
+      "question": "Why is the decorator approach considered inferior for defining type guards?",
+      "evidence": "The decorator approach is inferior because it requires runtime evaluation of the type, precluding forward references.",
+      "doc_id": "pep-0647"
+    },
+    {
+      "question": "How can I preserve Required[] and NotRequired[] type qualifiers when using typing.get_type_hints() for advanced type introspection?",
+      "evidence": "typing.get_type_hints(..., include_extras=True) however will retain Required[] and NotRequired[] type qualifiers, for advanced code introspecting type annotations that wishes to preserve all annotations in the original source:",
+      "doc_id": "pep-0655"
+    },
+    {
+      "question": "Why does using Self as a return type help with type inference in Python's type annotations?",
+      "evidence": "By annotating the return type as Self , we no longer have to declare a TypeVar with an explicit bound on the base class.",
+      "doc_id": "pep-0673"
+    },
+    {
+      "question": "Why did the team choose to require outer parentheses in the function syntax instead of using a parentheses-free syntax?",
+      "evidence": "We decided against it because this is not visually as similar to existing function header syntax.",
+      "doc_id": "pep-0677"
+    },
+    {
+      "question": "How can developers add extra context to exceptions after they've been caught without causing synchronization issues?",
+      "evidence": "Existing approaches must pass this additional information around while keeping it in sync with the state of raised, and potentially caught or chained, exceptions.",
+      "doc_id": "pep-0678"
+    },
+    {
+      "question": "Why were angle brackets rejected for type parameter declarations in Python?",
+      "evidence": "We explored the use of angle brackets for type parameter declarations in Python, but we ultimately rejected it for two reasons.",
+      "doc_id": "pep-0695"
+    },
+    {
+      "question": "How can a developer ensure that the __override__ attribute is correctly set when using multiple decorators?",
+      "evidence": "The @override decorator needs to execute after ordinary decorators like @functools.lru_cache that use wrapper functions, since we want to set __override__ on the outermost wrapper.",
+      "doc_id": "pep-0698"
+    },
+    {
+      "question": "How can a type checker identify deprecated methods or properties during type checking?",
+      "evidence": "For example, if the __add__ method of a class C is deprecated, then the code C() + C() should trigger a diagnostic.",
+      "doc_id": "pep-0702"
+    },
+    {
+      "question": "What happens when a type checker updates its narrowing logic after detecting a type change in a function's return value?",
+      "evidence": "This behavioral change results in different types evaluated by a type checker.",
+      "doc_id": "pep-0724"
+    },
+    {
+      "question": "Why might the Typing Council monitor changes to runtime type checkers even though they don't have direct authority over them?",
+      "evidence": "However, as support for runtime type checkers is within the remit of the Council, they should monitor such changes and provide feedback when appropriate.",
+      "doc_id": "pep-0729"
+    },
+    {
+      "question": "Why should developers use `startswith()` and `endswith()` instead of string slicing for checking prefixes or suffixes?",
+      "evidence": "Use ''.startswith() and ''.endswith() instead of string slicing to check for prefixes or suffixes.",
+      "doc_id": "pep-0008"
+    },
+    {
+      "question": "What happens when a function that processes a generator expression has a bug that raises an exception before iterating over its argument?",
+      "evidence": "Which exception would you expect to see? I'd be surprised if the one in sum() was raised rather the one in foo(), since the call to foo() is part of the argument to sum(), and I expect arguments to be processed before the function is called.",
+      "doc_id": "pep-0289"
+    },
+    {
+      "question": "Why was parentheses support added to Python 2.4?",
+      "evidence": "Parentheses support was added to Python 2.4.",
+      "doc_id": "pep-0328"
+    },
+    {
+      "question": "What is the purpose of the `transform_ok` parameter in the `__init__` method of the `Latinator` class?",
+      "evidence": "if hasattr ( result , 'close' ): self . close = result . close self . _next = iter ( result ) . next self . transform_ok = transform_ok",
+      "doc_id": "pep-0333"
+    },
+    {
+      "question": "Why would using a specialized syntax for generators help with performance when dealing with long chains of generators?",
+      "evidence": "Optimisations Using a specialised syntax opens up possibilities for optimisation when there is a long chain of generators.",
+      "doc_id": "pep-0380"
+    },
+    {
+      "question": "How does the Python environment determine the base installation prefix when a pyven. cfg file is present?",
+      "evidence": "sys.base_prefix is set to this value, while sys.prefix is set to the directory containing pyvenv.cfg .",
+      "doc_id": "pep-0405"
+    },
+    {
+      "question": "How do namespace packages help distribution developers avoid modifying __init__.py files?",
+      "evidence": "setuptools allows declaring namespace packages in a distribution’s setup.py , so that distribution developers don’t need to put the magic __path__ modification into __init__.py themselves.",
+      "doc_id": "pep-0420"
+    },
+    {
+      "question": "Why does the error message indicate that '/usr/bin/python' does not start with '/etc' when using the relative_to method?",
+      "evidence": "ValueError : '/usr/bin/python' does not start with '/etc'",
+      "doc_id": "pep-0428"
+    },
+    {
+      "question": "What happens when a generic function implementation is registered for an ABC?",
+      "evidence": "When a generic function implementation is registered for an ABC, the dispatch algorithm switches to an extended form of C3 linearization, which includes the relevant ABCs in the MRO of the provided argument.",
+      "doc_id": "pep-0443"
+    },
+    {
+      "question": "What is the difference between * unpacking and ** unpacking when working with dictionaries and other data structures?",
+      "evidence": "Dictionaries require ** unpacking; all the others require * unpacking.",
+      "doc_id": "pep-0448"
+    },
+    {
+      "question": "Why might matrix multiplication be right-associative instead of left-associative?",
+      "evidence": "First, matrix multiplication has a tight conceptual association with function application/composition, so many mathematically sophisticated users have an intuition that",
+      "doc_id": "pep-0465"
+    },
+    {
+      "question": "How should third-party stub files be versioned to ensure compatibility with the source package?",
+      "evidence": "Third-party stubs have to be versioned using the lowest version of the source package that is compatible.",
+      "doc_id": "pep-0484"
+    }
+  ],
+  "unanswerable": [
+    "How do I bake sourdough bread at home?",
+    "What is the capital of Australia?",
+    "How do I treat a sprained ankle?",
+    "Who won the 2018 football World Cup?",
+    "How do I create a Kubernetes deployment with three replicas?",
+    "What does the borrow checker do in Rust?",
+    "How do I center a div with CSS flexbox?",
+    "How do I write a SQL query that joins two tables?",
+    "How do React hooks manage component state?",
+    "How do I undo the last commit in git?",
+    "What is the difference between TCP and UDP?",
+    "How do goroutines communicate in Go?",
+    "How do I train a neural network with PyTorch?",
+    "How do I group rows by a column in a pandas DataFrame?",
+    "How do I define a route in a Flask application?",
+    "How do I plot a histogram with matplotlib?",
+    "How do I run a Django database migration?",
+    "How does the garbage collector work in Java?",
+    "How do I install Docker on Ubuntu?",
+    "What are the side effects of ibuprofen?"
+  ]
+}

@@ -5,7 +5,7 @@ All values are overridable via environment variables or a .env file.
 """
 
 from functools import lru_cache
-from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,13 +18,17 @@ class Settings(BaseSettings):
     )
 
     # ── LLM ──────────────────────────────────────────────────────────────────
+    # Uses Groq when a key is set, else a local Ollama model when one is named,
+    # else the app still runs and returns the matching passages without an answer.
     groq_api_key: str = ""
-    groq_model: str = "llama-3.1-8b-instant"
+    groq_model: str = "openai/gpt-oss-20b"
     groq_temperature: float = 0.1
-    groq_max_tokens: int = 1024
+    groq_max_tokens: int = 2048
+    ollama_model: str = ""
+    ollama_base_url: str = "http://localhost:11434"
 
     # ── Embeddings ───────────────────────────────────────────────────────────
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_batch_size: int = 64
     embedding_cache_dir: str = ".cache/embeddings"
 
@@ -33,12 +37,14 @@ class Settings(BaseSettings):
     chroma_collection_name: str = "rag_documents"
 
     # ── Retrieval ────────────────────────────────────────────────────────────
-    retrieval_top_k: int = 5
-    retrieval_fetch_k: int = 20          # candidates before reranking
-    bm25_weight: float = 0.4
-    dense_weight: float = 0.6
-    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
-    use_reranking: bool = True
+    retrieval_fetch_k: int = 20          # results taken from each search
+    rerank_k: int = 10                   # fused candidates the reranker reads
+    reranker_model: str = "Alibaba-NLP/gte-reranker-modernbert-base"
+    # Compressed (int8) weights: about 2x faster on a CPU. Empty = full model.
+    reranker_onnx_file: str = "onnx/model_int8.onnx"
+    # Best passage below this = "not in the documents". Tuned for the reranker above and
+    # set low on purpose: it stops unrelated questions, the LLM judges borderline ones.
+    min_rerank_score: float = 0.84
 
     # ── Chunking ─────────────────────────────────────────────────────────────
     chunk_size: int = 512
@@ -46,24 +52,16 @@ class Settings(BaseSettings):
 
     # ── Evaluation ───────────────────────────────────────────────────────────
     eval_dataset_path: str = "data/eval_dataset.json"
-    eval_k_values: list[int] = [1, 3, 5]
+    eval_report_path: str = "data/eval_report.json"
 
     # ── API ──────────────────────────────────────────────────────────────────
-    api_host: str = "0.0.0.0"
-    api_port: int = 8000
     log_level: str = "INFO"
-
-    # ── Data paths ───────────────────────────────────────────────────────────
-    data_raw_dir: str = "data/raw"
-    data_processed_dir: str = "data/processed"
+    max_upload_mb: int = 20
 
     @property
-    def chroma_persist_path(self) -> Path:
-        return Path(self.chroma_persist_dir)
-
-    @property
-    def raw_data_path(self) -> Path:
-        return Path(self.data_raw_dir)
+    def collection_name(self) -> str:
+        """One collection per embedding model: vectors from two models must never mix."""
+        return f"{self.chroma_collection_name}-{self.embedding_model.split('/')[-1]}"
 
 
 @lru_cache(maxsize=1)

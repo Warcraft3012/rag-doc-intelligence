@@ -5,7 +5,8 @@ Unit tests for DocumentChunker.
 """
 
 import pytest
-from src.ingestion.chunker import DocumentChunker, Chunk
+
+from src.ingestion.chunker import Chunk, DocumentChunker
 
 
 @pytest.fixture

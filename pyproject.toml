@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=68", "wheel"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-doc-intelligence"
@@ -30,6 +30,7 @@ select = [
 ignore = [
     "E501",  # line length (handled by formatter)
     "B008",  # function calls in default arguments
+    "E402",  # scripts add the project folder to the path before importing it
 ]
 
 [tool.ruff.lint.isort]
@@ -45,7 +46,6 @@ exclude = ["tests/"]
 
 # ── pytest ────────────────────────────────────────────────────────────────────
 [tool.pytest.ini_options]
-asyncio_mode = "auto"
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]

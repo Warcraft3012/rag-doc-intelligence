@@ -10,16 +10,16 @@ Designed to be idempotent: re-ingesting the same doc_id overwrites old chunks.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from dataclasses import dataclass
-from typing import Any
 
 import chromadb
-from chromadb.config import Settings as ChromaSettings
 
 from src.ingestion.chunker import DocumentChunker
 from src.ingestion.embedder import Embedder
 from src.ingestion.loader import DocumentLoader, RawDocument
+from src.retrieval.bm25_index import BM25Index
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +52,13 @@ class IngestionPipeline:
         collection_name: str,
         chunker: DocumentChunker | None = None,
         loader: DocumentLoader | None = None,
+        bm25_index: BM25Index | None = None,
     ):
         self.embedder = embedder
         self.chunker = chunker or DocumentChunker()
         self.loader = loader or DocumentLoader()
+        self.bm25_index = bm25_index or BM25Index()
+        self._lock = threading.Lock()  # one ingestion at a time
         self.collection = chroma_client.get_or_create_collection(
             name=collection_name,
             metadata={"hnsw:space": "cosine"},
@@ -73,15 +76,18 @@ class IngestionPipeline:
         all_doc_ids: list[str] = []
         total_chunks = 0
 
-        for raw_doc in raw_docs:
-            try:
-                n = self._ingest_one(raw_doc)
-                total_chunks += n
-                all_doc_ids.append(raw_doc["doc_id"])
-            except Exception as exc:
-                msg = f"Failed to ingest doc_id={raw_doc.get('doc_id')}: {exc}"
-                logger.error(msg)
-                errors.append(msg)
+        with self._lock:
+            for raw_doc in raw_docs:
+                doc_id = raw_doc["doc_id"]
+                try:
+                    total_chunks += self._ingest_one(raw_doc)
+                    all_doc_ids.append(doc_id)
+                except ValueError as exc:
+                    errors.append(f"{doc_id}: {exc}")
+                except Exception:
+                    logger.exception("Failed to ingest %s", doc_id)
+                    errors.append(f"{doc_id}: could not be indexed (see the server log)")
+            self.rebuild_bm25()
 
         elapsed = time.perf_counter() - t0
         logger.info(
@@ -106,24 +112,22 @@ class IngestionPipeline:
         return self.ingest_documents(docs)
 
     def ingest_urls(self, urls: list[str]) -> IngestionResult:
-        docs = self.loader.load_urls(urls)
-        return self.ingest_documents(docs)
+        docs, errors = self.loader.load_urls(urls)
+        result = self.ingest_documents(docs)
+        result.errors.extend(errors)
+        return result
 
-    def get_all_chunks_for_bm25(self) -> tuple[list[str], list[str], list[dict]]:
-        """
-        Fetch all stored chunks from ChromaDB for BM25 index construction.
-        Returns (ids, documents, metadatas).
-        """
-        result = self.collection.get(include=["documents", "metadatas"])
-        return result["ids"], result["documents"], result["metadatas"]
+    def rebuild_bm25(self) -> None:
+        """Rebuild the keyword index from everything stored in ChromaDB."""
+        stored = self.collection.get(include=["documents", "metadatas"])
+        self.bm25_index.build(
+            stored["ids"], stored["documents"] or [], [dict(m) for m in stored["metadatas"] or []]
+        )
 
     # ── Private helpers ───────────────────────────────────────────────────────
 
     def _ingest_one(self, raw_doc: RawDocument) -> int:
         """Chunk, embed, and upsert one document. Returns chunk count."""
-        # Delete existing chunks for this doc to ensure idempotency
-        self._delete_doc_chunks(raw_doc["doc_id"])
-
         chunks = self.chunker.chunk_document(
             text=raw_doc["text"],
             doc_id=raw_doc["doc_id"],
@@ -131,11 +135,16 @@ class IngestionPipeline:
         )
 
         if not chunks:
-            logger.warning("No chunks generated for doc_id=%s", raw_doc["doc_id"])
-            return 0
+            raise ValueError("no readable text found")
 
-        texts = [c.text for c in chunks]
+        # Each chunk carries its document's title, so a passage that never names its
+        # subject can still be found, and the reranker and LLM know where it is from.
+        title = raw_doc.get("metadata", {}).get("title")
+        texts = [f"{title}\n{c.text}" if title else c.text for c in chunks]
         embeddings = self.embedder.embed_texts(texts)
+
+        # Old chunks go only once the new ones are ready.
+        self.collection.delete(where={"doc_id": raw_doc["doc_id"]})
 
         self.collection.upsert(
             ids=[c.chunk_id for c in chunks],
@@ -146,16 +155,3 @@ class IngestionPipeline:
 
         logger.debug("Upserted %d chunks for doc_id=%s", len(chunks), raw_doc["doc_id"])
         return len(chunks)
-
-    def _delete_doc_chunks(self, doc_id: str) -> None:
-        """Remove all existing chunks belonging to doc_id."""
-        try:
-            existing = self.collection.get(
-                where={"doc_id": {"$eq": doc_id}},
-                include=[],
-            )
-            if existing["ids"]:
-                self.collection.delete(ids=existing["ids"])
-                logger.debug("Deleted %d stale chunks for doc_id=%s", len(existing["ids"]), doc_id)
-        except Exception as exc:
-            logger.warning("Could not delete stale chunks for %s: %s", doc_id, exc)

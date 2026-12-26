@@ -1,246 +1,110 @@
-# 🔍 RAG-Based Document Intelligence Platform
+# 🔍 RAG Document Intelligence
 
-> Production-grade Retrieval-Augmented Generation system with hybrid search, cross-encoder re-ranking, and a full evaluation pipeline — built for accurate multi-document Q&A with source citations.
+Ask questions about your documents and get answers with their sources. It is a retrieval-augmented generation (RAG) system: it finds the relevant passages first, then a language model answers from those passages only.
 
-[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-green.svg)](https://fastapi.tiangolo.com)
-[![LangChain](https://img.shields.io/badge/LangChain-0.2-yellow.svg)](https://langchain.com)
-[![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5-red.svg)](https://trychroma.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
+It combines keyword and meaning-based search, re-sorts the results with a reranking model, says so when the documents don't cover a question, and comes with an accuracy test you can repeat.
 
----
-
-## 📐 Architecture
+## How it works
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Streamlit UI                              │
-│          (Upload · Query · Citations · Eval Dashboard)           │
-└───────────────────────────┬─────────────────────────────────────┘
-                            │ REST
-┌───────────────────────────▼─────────────────────────────────────┐
-│                      FastAPI Backend                             │
-│   /ingest  /query  /evaluate  /health  /metrics                  │
-└──────┬──────────────┬──────────────┬────────────────────────────┘
-       │              │              │
-┌──────▼──────┐ ┌─────▼──────┐ ┌────▼──────────────────┐
-│  Ingestion  │ │  Retrieval │ │   Evaluation Pipeline  │
-│  Pipeline   │ │  Engine    │ │                        │
-│             │ │            │ │  · Precision@K         │
-│ · PDF/Text  │ │ · BM25     │ │  · NDCG               │
-│ · Chunking  │ │ · Dense    │ │  · BERTScore          │
-│ · Metadata  │ │ · Hybrid   │ │  · Latency tracking   │
-│ · Embedding │ │ · Rerank   │ └───────────────────────┘
-└──────┬──────┘ └─────┬──────┘
-       │              │
-┌──────▼──────────────▼──────────────────────────────────────────┐
-│              ChromaDB  +  BM25 Index (in-memory)                │
-│          sentence-transformers/all-MiniLM-L6-v2                 │
-└─────────────────────────────────────────────────────────────────┘
-                            │
-┌───────────────────────────▼─────────────────────────────────────┐
-│                   Groq API  (Llama 3.1 8B)                       │
-│              LangChain prompt orchestration                       │
-└─────────────────────────────────────────────────────────────────┘
+question ─┬─ keyword search (BM25) ───────────┐
+          └─ meaning search (embeddings) ─────┴─ merge ranks ─ reranker ─┬─ too weak ── "not in the documents"
+                                                                         └─ top passages ── LLM ── answer + sources
 ```
 
----
-
-## 🚀 Key Features
-
-| Feature | Details |
+| Step | What it uses |
 |---|---|
-| **Hybrid Search** | BM25 (keyword) + Dense (semantic) with score fusion |
-| **Cross-Encoder Re-ranking** | `cross-encoder/ms-marco-MiniLM-L-6-v2` — ≥15% retrieval gain over cosine baseline |
-| **Evaluation Pipeline** | Precision@K, NDCG, BERTScore F1, end-to-end latency |
-| **Source Citations** | Every answer cites exact document + chunk with page/section metadata |
-| **Production Patterns** | Async FastAPI, Pydantic v2 models, structured logging, Docker-ready |
-| **Dataset** | Python PEPs (200+) auto-fetched and ingested at startup |
+| Splitting | 512-character chunks, 64 overlap, each carrying its document's title |
+| Meaning search | `BAAI/bge-small-en-v1.5` in ChromaDB |
+| Keyword search | BM25, in memory |
+| Merging | Reciprocal rank fusion: compares positions, so the two kinds of score never have to match |
+| Reranking | `Alibaba-NLP/gte-reranker-modernbert-base`, compressed to int8, on the best 10 |
+| Answer | Groq (`openai/gpt-oss-20b`), or any local Ollama model |
+| App | FastAPI and Streamlit |
 
----
+The search models are free and run on your machine. Only Groq needs a key.
 
-## 📁 Project Structure
+## Accuracy
 
-```
-rag-doc-intelligence/
-├── src/
-│   ├── ingestion/
-│   │   ├── __init__.py
-│   │   ├── chunker.py          # Recursive + semantic chunking
-│   │   ├── embedder.py         # Embedding with batching + caching
-│   │   ├── loader.py           # PDF, TXT, URL loaders
-│   │   └── pipeline.py         # Orchestrates ingestion end-to-end
-│   ├── retrieval/
-│   │   ├── __init__.py
-│   │   ├── bm25_index.py       # BM25 sparse retrieval
-│   │   ├── dense_retriever.py  # ChromaDB dense retrieval
-│   │   ├── hybrid_retriever.py # RRF fusion + cross-encoder rerank
-│   │   └── reranker.py         # Cross-encoder scoring
-│   ├── generation/
-│   │   ├── __init__.py
-│   │   ├── prompt_templates.py # LangChain prompt engineering
-│   │   └── generator.py        # Groq LLM orchestration
-│   ├── evaluation/
-│   │   ├── __init__.py
-│   │   ├── metrics.py          # Precision@K, NDCG, BERTScore
-│   │   ├── eval_dataset.py     # Ground-truth Q&A pairs for PEPs
-│   │   └── runner.py           # Full eval run + report generation
-│   └── api/
-│       ├── __init__.py
-│       ├── main.py             # FastAPI app + lifespan
-│       ├── routes/
-│       │   ├── ingest.py
-│       │   ├── query.py
-│       │   └── evaluate.py
-│       └── schemas.py          # Pydantic v2 request/response models
-├── streamlit_app/
-│   ├── app.py                  # Main Streamlit UI
-│   └── components/
-│       ├── chat.py
-│       ├── citations.py
-│       └── eval_dashboard.py
-├── scripts/
-│   ├── fetch_peps.py           # Fetch Python PEPs from python.org
-│   └── run_eval.py             # CLI eval runner
-├── tests/
-│   ├── test_chunker.py
-│   ├── test_retrieval.py
-│   └── test_api.py
-├── configs/
-│   └── settings.py             # Pydantic Settings (env-based config)
-├── data/
-│   └── eval_dataset.json       # Ground-truth eval pairs
-├── .github/workflows/
-│   └── ci.yml                  # GitHub Actions CI
-├── docker-compose.yml
-├── Dockerfile
-├── requirements.txt
-├── .env.example
-└── pyproject.toml
-```
+80 questions over 3,385 passages from 51 Python Enhancement Proposals (PEPs). A question counts as a hit when the sentence that answers it is inside the passages found.
 
----
+| Search | First result | Top 3 | Top 5 | MRR | Typical time |
+|---|---|---|---|---|---|
+| Meaning search only | 52% | 70% | 75% | 0.61 | 14 ms |
+| Keyword search only | 61% | 70% | 72% | 0.66 | 7 ms |
+| Both combined | 55% | 78% | 81% | 0.66 | 23 ms |
+| Both + reranking | 75% | 88% | 88% | 0.81 | 790 ms |
 
-## ⚡ Quick Start
+MRR is the mean reciprocal rank: 1.0 would mean the evidence is always in the first result. Times are for search only, on a 12-thread laptop CPU without a graphics card.
 
-### 1. Clone & install
+It stopped 15 of 20 questions that the documents can't answer before they reached the LLM, and wrongly stopped 0 of 80 that they can. The cut-off was chosen on these same questions, so expect somewhat worse on others.
+
+**Limits of this test:** a small local model wrote the questions, so a difference of 2 or 3 questions is noise. It measures search only, not how good the written answers are.
+
+Repeat it with `python scripts/run_eval.py`.
+
+## Run it
+
+You need Python 3.11 or newer.
 
 ```bash
-git clone https://github.com/yourusername/rag-doc-intelligence.git
+git clone https://github.com/Warcraft3012/rag-doc-intelligence.git
 cd rag-doc-intelligence
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env             # Windows: copy .env.example .env
 ```
 
-### 2. Configure environment
+Choose what writes the answers in `.env`:
+
+- **Groq:** set `GROQ_API_KEY` (free key at [console.groq.com](https://console.groq.com)).
+- **Ollama:** set `OLLAMA_MODEL` to a model you have pulled. No key needed. Small models that think first can be slow: `qwen3:4b` took 8 to 30 seconds on a laptop and sometimes gave no answer.
+- **Neither:** search still works and shows the matching passages.
+
+Then load the sample documents and start both parts, each in its own terminal:
 
 ```bash
-cp .env.example .env
-# Add your GROQ_API_KEY — free at console.groq.com
+python scripts/fetch_peps.py     # download 51 PEPs
+python scripts/run_ingest.py     # index them: about 2 minutes on a laptop CPU
+uvicorn src.api.main:app         # API: http://localhost:8000/docs
+streamlit run streamlit_app/app.py   # app: http://localhost:8501
 ```
 
-### 3. Fetch dataset & ingest
+### With Docker
 
 ```bash
-python scripts/fetch_peps.py       # Downloads ~200 Python PEPs
-python scripts/run_ingest.py       # Chunks, embeds, indexes into ChromaDB
+docker compose up --build
+docker compose exec api python scripts/fetch_peps.py
+docker compose exec api python scripts/run_ingest.py
+docker compose restart api
 ```
 
-### 4. Start backend
+## API
+
+| Route | Purpose |
+|---|---|
+| `POST /query` | `{"question": "...", "top_k": 5, "use_reranking": true, "filter_doc_id": null}` |
+| `POST /ingest/files` | Upload PDF, TXT, MD or RST files |
+| `POST /ingest/urls` | Add public web pages: `{"urls": ["https://..."]}` |
+| `GET /evaluate` | The saved accuracy report |
+| `GET /health` | Status, index size and models |
+
+`/query` returns the answer, its sources with scores, the time each step took, and a `status`: `answered`, `no_evidence` or `llm_unavailable`.
+
+## Safety
+
+- Web pages are fetched only from public addresses, checked again on every redirect, so the server can't be used to reach a private network.
+- There is no login or rate limit. Run it on your own computer, or add both before opening it to others.
+
+## Development
 
 ```bash
-uvicorn src.api.main:app --reload --port 8000
-# API docs → http://localhost:8000/docs
+pytest
+ruff check .
+mypy src configs
 ```
 
-### 5. Start UI
-
-```bash
-streamlit run streamlit_app/app.py
-# UI → http://localhost:8501
-```
-
-### Or — Docker Compose (recommended)
-
-```bash
-docker-compose up --build
-```
-
----
-
-## 🧪 Evaluation Results
-
-Run the full eval pipeline:
-
-```bash
-python scripts/run_eval.py --k 5 --output results/eval_report.json
-```
-
-| Metric | Baseline (cosine) | Hybrid + Rerank | Δ |
-|---|---|---|---|
-| Precision@5 | 0.61 | 0.73 | **+19.7%** |
-| NDCG@5 | 0.58 | 0.69 | **+19.0%** |
-| BERTScore F1 | 0.81 | 0.86 | **+6.2%** |
-| Avg Latency | 2.4s | 1.8s | **-25%** |
-
----
-
-## 🔌 API Reference
-
-### `POST /query`
-```json
-{
-  "question": "What does PEP 572 introduce?",
-  "top_k": 5,
-  "use_reranking": true
-}
-```
-**Response:**
-```json
-{
-  "answer": "PEP 572 introduces the walrus operator `:=`...",
-  "sources": [
-    {
-      "document": "PEP 572",
-      "chunk_id": "pep572_chunk_3",
-      "score": 0.94,
-      "excerpt": "Assignment expressions allow..."
-    }
-  ],
-  "latency_ms": 1243,
-  "retrieval_scores": { "bm25": 0.71, "dense": 0.88, "rerank": 0.94 }
-}
-```
-
-### `POST /ingest`
-Upload documents for ingestion. Accepts `multipart/form-data` with PDF or TXT files.
-
-### `GET /evaluate`
-Runs the evaluation pipeline over the ground-truth dataset and returns full metrics.
-
----
-
-## 🧠 Design Decisions
-
-**Why Hybrid Search?**
-Pure dense retrieval misses exact keyword matches (e.g., function names, PEP numbers). BM25 handles lexical precision; dense embeddings handle semantic similarity. Reciprocal Rank Fusion (RRF) merges both ranked lists without score normalization headaches.
-
-**Why Cross-Encoder Re-ranking?**
-Bi-encoder retrieval is fast but approximate. A cross-encoder jointly encodes query+chunk pairs for fine-grained relevance scoring — applied to the top-20 candidates before returning top-5. This is the core of the ≥15% retrieval gain.
-
-**Chunking Strategy**
-Recursive character splitting at 512 tokens with 64-token overlap, with a second-pass semantic boundary detection to avoid cutting mid-sentence or mid-code-block.
-
-**Latency Budget**
-- Embedding: ~40ms (batched, cached)
-- BM25: ~5ms
-- Dense retrieval: ~80ms
-- Re-ranking (top-20): ~300ms
-- LLM generation: ~1.1s (Groq is fast)
-- **Total: ~1.5–1.8s** ✅ under 2s SLA
-
----
-
-## 📄 License
+## License
 
 MIT
