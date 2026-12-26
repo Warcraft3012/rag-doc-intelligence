@@ -27,7 +27,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Lint with Ruff
-        run: ruff check src/ scripts/ tests/ configs/
+        run: ruff check .
 
       - name: Type check with mypy
         run: mypy src/ configs/ --ignore-missing-imports

@@ -1,22 +1,15 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+ENV HF_HOME=/app/.cache/huggingface
 
-# Install system deps
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install Python deps
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# CPU build of torch first: the default Linux build adds gigabytes of GPU libraries
+RUN pip install --no-cache-dir "$(grep '^torch==' requirements.txt)" --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
 
-# Copy project
 COPY . .
 
-# Create data dirs
-RUN mkdir -p data/raw data/processed results .chroma_db .cache/embeddings
-
-EXPOSE 8000
+EXPOSE 8000 8501
 
 CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -47,4 +47,3 @@ htmlcov/
 install_log.txt
 langchain_log.txt
 pip_install_log.txt
-Dockerfile.streamlit

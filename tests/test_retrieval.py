@@ -4,9 +4,15 @@ tests/test_retrieval.py
 Unit tests for retrieval components: BM25, RRF fusion, hybrid pipeline.
 """
 
+import chromadb
+import numpy as np
 import pytest
 
+from src.ingestion.pipeline import IngestionPipeline
 from src.retrieval.bm25_index import BM25Index
+from src.retrieval.dense_retriever import DenseRetriever
+from src.retrieval.hybrid_retriever import HybridRetriever
+from src.retrieval.reranker import RankedResult
 
 
 @pytest.fixture
@@ -55,11 +61,6 @@ class TestBM25Index:
         for r in results:
             assert r.score >= 0.0
 
-    def test_normalised_scores_range(self, populated_bm25):
-        scores = populated_bm25.get_normalised_scores("python type hints", top_k=4)
-        for chunk_id, score in scores.items():
-            assert 0.0 <= score <= 1.0 + 1e-9
-
     def test_empty_query_returns_empty(self, populated_bm25):
         results = populated_bm25.search("", top_k=5)
         assert results == []
@@ -83,30 +84,87 @@ class TestBM25Index:
         assert len(results) > 0
 
 
-class TestRRFFusion:
-    """Test Reciprocal Rank Fusion logic inside HybridRetriever."""
+    def test_single_digits_are_searchable(self):
+        index = BM25Index()
+        texts = ["PEP 8 style guide", "PEP 20 zen", "PEP 257 docstrings", "PEP 484 hints"]
+        index.build(["a", "b", "c", "d"], texts, [{}] * 4)
+        assert index.search("PEP 8")[0].chunk_id == "a"
 
-    def test_rrf_score_calculation(self):
-        """Documents appearing in both lists should score higher."""
-        from src.retrieval.hybrid_retriever import HybridRetriever, RRF_K
+    def test_search_inside_one_document(self):
+        index = BM25Index()
+        index.build(["a", "b", "c"], ["red fox", "red hen", "blue"], [{"doc_id": d} for d in "abc"])
+        assert [r.chunk_id for r in index.search("red", doc_id="b")] == ["b"]
 
-        # Manually test the RRF formula: score = 1/(k+rank+1)
-        rank0_score = 1.0 / (RRF_K + 0 + 1)
-        rank1_score = 1.0 / (RRF_K + 1 + 1)
-        assert rank0_score > rank1_score
+    def test_building_with_nothing_empties_the_index(self, populated_bm25):
+        populated_bm25.build([], [], [])
+        assert not populated_bm25.is_built
 
-    def test_rrf_rewards_appearing_in_both_lists(self):
-        """
-        A document appearing in both BM25 and dense at rank 5
-        should outscore a document appearing in only one list at rank 1.
-        """
-        from src.retrieval.hybrid_retriever import RRF_K
 
-        # Appears in both lists at rank 5
-        both_score = 2 * (1.0 / (RRF_K + 5 + 1))
-        # Appears in only one list at rank 1
-        one_score = 1.0 / (RRF_K + 1 + 1)
+class FakeEmbedder:
+    """Bag-of-letters vectors: enough to index and search without downloading a model."""
 
-        assert both_score > one_score, (
-            "RRF should reward cross-list presence over single-list top rank"
-        )
+    def embed_texts(self, texts):
+        vectors = np.array([[t.lower().count(c) + 0.01 for c in "abcdefghijklmnopqrstuvwxyz"] for t in texts])
+        return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+    def embed_query(self, query):
+        return self.embed_texts([query])[0]
+
+
+class FakeReranker:
+    def rerank(self, query, candidates, top_k):
+        self.seen = len(candidates)
+        ranked = sorted(candidates, key=lambda c: "walrus" in c["text"], reverse=True)[:top_k]
+        return [
+            RankedResult(c["chunk_id"], c["text"], float("walrus" in c["text"]), c["score"], c["metadata"])
+            for c in ranked
+        ]
+
+
+@pytest.fixture
+def pipeline(tmp_path):
+    client = chromadb.PersistentClient(path=str(tmp_path))
+    return IngestionPipeline(FakeEmbedder(), client, "test-docs")
+
+
+def make_doc(doc_id, text):
+    return {"doc_id": doc_id, "text": text, "metadata": {"title": doc_id.upper(), "source": "x"}}
+
+
+class TestHybridRetrieval:
+
+    def retriever(self, pipeline, **kw):
+        dense = DenseRetriever(pipeline.embedder, pipeline.collection)
+        return HybridRetriever(pipeline.bm25_index, dense, **kw)
+
+    def test_empty_index_returns_nothing(self, pipeline):
+        results, _ = self.retriever(pipeline).retrieve("anything")
+        assert results == []
+
+    def test_finds_reranks_and_filters(self, pipeline):
+        docs = {"one": "the walrus operator", "two": "type hints everywhere", "three": "data classes"}
+        pipeline.ingest_documents([make_doc(k, v) for k, v in docs.items()])
+        reranker = FakeReranker()
+        retriever = self.retriever(pipeline, reranker=reranker, rerank_k=2)
+
+        best = retriever.retrieve("walrus operator", top_k=1)[0][0]
+        assert best.metadata["doc_id"] == "one"
+        assert best.to_citation()["excerpt"] == "the walrus operator"  # title is not repeated
+        assert reranker.seen == 2
+
+        filtered, _ = retriever.retrieve("walrus operator", doc_id="two")
+        assert {r.metadata["doc_id"] for r in filtered} == {"two"}
+
+    def test_title_makes_a_chunk_findable(self, pipeline):
+        docs = [make_doc("pep_8", "Use four spaces."), make_doc("pep_9", "Use tabs."), make_doc("x", "No.")]
+        pipeline.ingest_documents(docs)
+        assert pipeline.bm25_index.search("PEP_8")[0].metadata["doc_id"] == "pep_8"
+
+    def test_reingesting_replaces_and_a_bad_update_keeps_the_old(self, pipeline):
+        pipeline.ingest_documents([make_doc("a", "old text " * 200)])
+        result = pipeline.ingest_documents([make_doc("a", "new text")])
+        assert result.total_chunks == pipeline.collection.count() == 1
+
+        result = pipeline.ingest_documents([make_doc("a", "   ")])
+        assert result.doc_ids == [] and "no readable text" in result.errors[0]
+        assert pipeline.collection.count() == 1

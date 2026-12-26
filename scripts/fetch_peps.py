@@ -15,10 +15,16 @@ Usage:
 
 import argparse
 import logging
+import re
+import sys
 import time
 from pathlib import Path
 
 import httpx
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from src.ingestion.loader import html_title, html_to_text
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
@@ -31,51 +37,51 @@ FEATURED_PEPS = [
     289,  # Generator Expressions
     302,  # New Import Hooks
     328,  # Imports: Multi-Line and Absolute/Relative
-    333,  # WSGI
-    343,  # The "with" Statement
-    380,  # Yield From
-    405,  # Virtual Environments
+    333,  # Python Web Server Gateway Interface v1.0
+    343,  # The “with” Statement
+    380,  # Syntax for Delegating to a Subgenerator
+    405,  # Python Virtual Environments
     420,  # Implicit Namespace Packages
-    428,  # pathlib
+    428,  # The pathlib module – object-oriented filesystem paths
     443,  # Single-dispatch generic functions
     448,  # Additional Unpacking Generalizations
-    465,  # Matrix Multiplication Operator
+    465,  # A dedicated infix operator for matrix multiplication
     484,  # Type Hints
-    492,  # Coroutines with async and await
-    498,  # Literal String Interpolation (f-strings)
+    492,  # Coroutines with async and await syntax
+    498,  # Literal String Interpolation
     515,  # Underscores in Numeric Literals
-    526,  # Variable Annotations
-    544,  # Protocols
+    526,  # Syntax for Variable Annotations
+    544,  # Protocols: Structural subtyping (static duck typing)
     557,  # Data Classes
     563,  # Postponed Evaluation of Annotations
-    570,  # Positional-Only Parameters
-    572,  # Assignment Expressions (walrus operator)
-    585,  # Type Hinting Generics in Standard Collections
-    589,  # TypedDict
-    591,  # Adding a final qualifier
-    593,  # Annotated Types
+    570,  # Python Positional-Only Parameters
+    572,  # Assignment Expressions
+    585,  # Type Hinting Generics In Standard Collections
+    589,  # TypedDict: Type Hints for Dictionaries with a Fixed Set of Keys
+    591,  # Adding a final qualifier to typing
+    593,  # Flexible function and variable annotations
     604,  # Allow writing union types as X | Y
     612,  # Parameter Specification Variables
-    616,  # String Methods to Remove Prefixes and Suffixes
-    618,  # Star Unpacking
-    634,  # Structural Pattern Matching (match statement)
-    636,  # Structural Pattern Matching Tutorial
+    616,  # String methods to remove prefixes and suffixes
+    618,  # Add Optional Length-Checking To zip
+    634,  # Structural Pattern Matching: Specification
+    636,  # Structural Pattern Matching: Tutorial
     647,  # User-Defined Type Guards
-    649,  # Deferred Evaluation of Annotations
-    654,  # Exception Groups
-    655,  # Marking individual TypedDict items as required
+    649,  # Deferred Evaluation Of Annotations Using Descriptors
+    654,  # Exception Groups and except*
+    655,  # Marking individual TypedDict items as required or potentially-missing
     673,  # Self Type
     675,  # Arbitrary Literal String Type
-    677,  # typing.Never
-    678,  # With Statement
-    681,  # Default Values for Dataclass Fields
+    677,  # Callable Type Syntax
+    678,  # Enriching Exceptions with Notes
+    681,  # Data Class Transforms
     695,  # Type Parameter Syntax
-    698,  # Override Decorator
-    702,  # deprecation warnings
+    698,  # Override Decorator for Static Typing
+    702,  # Marking deprecations using the type system
     709,  # Inlined comprehensions
-    719,  # Remove the lock argument from multiprocessing
-    724,  # Deprecate non-integer arguments to randrange
-    729,  # Steering Council
+    719,  # Python 3.13 Release Schedule
+    724,  # Stricter Type Guards
+    729,  # Typing governance process
 ]
 
 
@@ -94,9 +100,12 @@ def fetch_pep(pep_number: int, client: httpx.Client, output_dir: Path) -> bool:
         response.raise_for_status()
 
         # Strip HTML — extract just the PEP text content
-        text = _extract_pep_text(response.text, pep_number)
+        # A table of contents names every topic but explains none, so it only misleads search
+        page = re.sub(r'<section id="contents">.*?</section>', "", response.text, flags=re.S)
+        body = html_to_text(page)
+        text = f"# {html_title(response.text) or f'PEP {pep_number}'}\nSource: {url}\n\n{body}"
 
-        if len(text) < 200:
+        if len(body) < 200:
             logger.warning("PEP %d: content too short, skipping.", pep_number)
             return False
 
@@ -113,28 +122,6 @@ def fetch_pep(pep_number: int, client: httpx.Client, output_dir: Path) -> bool:
     except Exception as exc:
         logger.warning("PEP %d: %s", pep_number, exc)
         return False
-
-
-def _extract_pep_text(html: str, pep_number: int) -> str:
-    """Extract readable text from PEP HTML page."""
-    import re
-
-    # Remove script/style blocks
-    html = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.DOTALL | re.IGNORECASE)
-    # Remove nav, header, footer elements
-    html = re.sub(r"<(nav|header|footer)[^>]*>.*?</\1>", "", html, flags=re.DOTALL | re.IGNORECASE)
-    # Remove HTML tags
-    text = re.sub(r"<[^>]+>", " ", html)
-    # Decode HTML entities
-    for entity, char in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&#39;", "'"), ("&quot;", '"')]:
-        text = text.replace(entity, char)
-    # Collapse whitespace
-    text = re.sub(r" {2,}", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-
-    # Add document header for metadata enrichment during chunking
-    header = f"Python Enhancement Proposal: PEP {pep_number}\nSource: https://peps.python.org/pep-{pep_number:04d}/\n\n"
-    return header + text.strip()
 
 
 def main():
