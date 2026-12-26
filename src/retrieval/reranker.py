@@ -1,7 +1,7 @@
 """
 src/retrieval/reranker.py
 
-Cross-encoder re-ranking with ms-marco-MiniLM-L-6-v2.
+Cross-encoder re-ranking, with full or compressed (int8 ONNX) weights.
 
 Why cross-encoders outperform bi-encoders for re-ranking
 ---------------------------------------------------------
@@ -14,7 +14,7 @@ subtle relevance signals that bi-encoders miss — at the cost of O(N) inference
 instead of a single dot product.
 
 We apply cross-encoders only to the top-K candidates (typically 20) from
-hybrid retrieval, keeping latency acceptable (~300ms for 20 pairs).
+hybrid retrieval, because this is the slowest part of the search.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from sentence_transformers import CrossEncoder
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +32,7 @@ logger = logging.getLogger(__name__)
 class RankedResult:
     chunk_id: str
     text: str
-    rerank_score: float       # cross-encoder logit score (unbounded, higher = better)
+    rerank_score: float       # relevance from 0 to 1
     retrieval_score: float    # original hybrid score
     metadata: dict[str, Any]
 
@@ -45,18 +44,47 @@ class CrossEncoderReranker:
     Parameters
     ----------
     model_name : HuggingFace model id for the cross-encoder.
+    onnx_file  : Compressed weights inside the model repository. Empty = full model.
     batch_size : Number of (query, doc) pairs to score per forward pass.
     """
 
     def __init__(
         self,
-        model_name: str = "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        model_name: str = "Alibaba-NLP/gte-reranker-modernbert-base",
+        onnx_file: str = "",
         batch_size: int = 32,
     ):
         self.model_name = model_name
         self.batch_size = batch_size
-        logger.info("Loading cross-encoder: %s", model_name)
-        self._model = CrossEncoder(model_name, max_length=512)
+        logger.info("Loading cross-encoder: %s %s", model_name, onnx_file)
+        if onnx_file:
+            import onnxruntime
+            from huggingface_hub import hf_hub_download
+            from transformers import AutoTokenizer
+
+            self._tokenizer = AutoTokenizer.from_pretrained(model_name)
+            self._session = onnxruntime.InferenceSession(
+                hf_hub_download(model_name, onnx_file), providers=["CPUExecutionProvider"]
+            )
+            self._score = self._score_onnx
+        else:
+            from sentence_transformers import CrossEncoder
+            from torch.nn import Sigmoid
+
+            self._model = CrossEncoder(model_name, max_length=512, activation_fn=Sigmoid())
+            self._score = self._score_full
+
+    def _score_full(self, pairs: list[tuple[str, str]]) -> np.ndarray:
+        return np.asarray(
+            self._model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
+        )
+
+    def _score_onnx(self, pairs: list[tuple[str, str]]) -> np.ndarray:
+        inputs = self._tokenizer(
+            pairs, padding=True, truncation=True, max_length=512, return_tensors="np"
+        )
+        logits = self._session.run(None, {k: v.astype(np.int64) for k, v in inputs.items()})[0]
+        return np.asarray(1 / (1 + np.exp(-logits.reshape(-1))))
 
     def rerank(
         self,
@@ -83,16 +111,11 @@ class CrossEncoderReranker:
         # Build (query, passage) pairs for cross-encoder input
         pairs = [(query, c["text"]) for c in candidates]
 
-        # Score all pairs — cross-encoder returns raw logits
-        scores: np.ndarray = self._model.predict(
-            pairs,
-            batch_size=self.batch_size,
-            show_progress_bar=False,
-        )
+        scores = self._score(pairs)
 
         # Attach scores back to candidates and sort
         scored: list[tuple[float, dict[str, Any]]] = sorted(
-            zip(scores.tolist(), candidates),
+            zip(scores.tolist(), candidates, strict=True),
             key=lambda x: x[0],
             reverse=True,
         )

@@ -9,8 +9,8 @@ Production chunking pipeline:
 
 from __future__ import annotations
 
-import re
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 

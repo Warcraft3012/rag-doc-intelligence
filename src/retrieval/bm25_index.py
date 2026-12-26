@@ -40,19 +40,17 @@ class BM25Index:
     """
 
     def __init__(self):
-        self._index: BM25Okapi | None = None
-        self._chunk_ids: list[str] = []
-        self._texts: list[str] = []
-        self._metadatas: list[dict[str, Any]] = []
-        self._tokenized: list[list[str]] = []
+        self._data: tuple[BM25Okapi | None, list[str], list[str], list[dict[str, Any]]] = (
+            None, [], [], [],
+        )
 
     @property
     def is_built(self) -> bool:
-        return self._index is not None
+        return self._data[0] is not None
 
     @property
     def corpus_size(self) -> int:
-        return len(self._chunk_ids)
+        return len(self._data[1])
 
     def build(
         self,
@@ -69,34 +67,31 @@ class BM25Index:
         texts     : Corresponding raw text content.
         metadatas : Per-chunk metadata dicts.
         """
-        if not texts:
-            logger.warning("BM25 build called with empty corpus.")
-            return
-
-        self._chunk_ids = chunk_ids
-        self._texts = texts
-        self._metadatas = metadatas
-        self._tokenized = [self._tokenize(t) for t in texts]
-        self._index = BM25Okapi(self._tokenized)
+        # Swapped in one step, so a search running during a rebuild never sees half of each.
+        index = BM25Okapi([self._tokenize(t) for t in texts]) if texts else None
+        self._data = (index, chunk_ids, texts, metadatas)
 
         logger.info("BM25 index built: %d documents", len(texts))
 
-    def search(self, query: str, top_k: int = 20) -> list[BM25Result]:
+    def search(self, query: str, top_k: int = 20, doc_id: str | None = None) -> list[BM25Result]:
         """
-        Retrieve top-k chunks by BM25 score.
+        Retrieve top-k chunks by BM25 score, optionally from one document only.
 
         Returns
         -------
         List of BM25Result sorted by score descending.
         """
-        if not self.is_built:
+        index, chunk_ids, texts, metadatas = self._data
+        if index is None:
             raise RuntimeError("BM25 index has not been built. Call build() first.")
 
         query_tokens = self._tokenize(query)
         if not query_tokens:
             return []
 
-        scores: np.ndarray = self._index.get_scores(query_tokens)
+        scores: np.ndarray = index.get_scores(query_tokens)
+        if doc_id is not None:
+            scores = np.where([m.get("doc_id") == doc_id for m in metadatas], scores, 0.0)
 
         # Grab top-k indices (unsorted), then sort
         k = min(top_k, len(scores))
@@ -110,41 +105,21 @@ class BM25Index:
                 continue
             results.append(
                 BM25Result(
-                    chunk_id=self._chunk_ids[idx],
-                    text=self._texts[idx],
+                    chunk_id=chunk_ids[idx],
+                    text=texts[idx],
                     score=score,
-                    metadata=self._metadatas[idx],
+                    metadata=metadatas[idx],
                 )
             )
 
         return results
-
-    def get_normalised_scores(self, query: str, top_k: int = 20) -> dict[str, float]:
-        """
-        Return chunk_id → normalised BM25 score (0–1) for the top-k results.
-        Used by the hybrid fusion stage.
-        """
-        results = self.search(query, top_k=top_k)
-        if not results:
-            return {}
-
-        max_score = results[0].score
-        if max_score == 0:
-            return {r.chunk_id: 0.0 for r in results}
-
-        return {r.chunk_id: r.score / max_score for r in results}
 
     # ── Tokenisation ──────────────────────────────────────────────────────────
 
     @staticmethod
     def _tokenize(text: str) -> list[str]:
         """
-        Lightweight tokeniser tuned for technical docs.
-        Splits on whitespace and punctuation, lowercases, removes stopwords.
-        Preserves compound tokens like 'PEP-572', 'async/await'.
+        Lowercase words and numbers. Single characters stay: without them
+        "PEP 8" would become just "pep". "PEP-572" gives the same tokens as "PEP 572".
         """
-        # Lowercase and split on non-alphanumeric (keep hyphens in tokens)
-        tokens = re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", text.lower())
-        # Remove single-char tokens and pure numbers under 3 digits
-        tokens = [t for t in tokens if len(t) > 1 and not (t.isdigit() and len(t) < 3)]
-        return tokens
+        return re.findall(r"[a-z0-9_]+", text.lower())

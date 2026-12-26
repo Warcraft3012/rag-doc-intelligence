@@ -5,15 +5,14 @@ Pydantic v2 request and response models for the FastAPI layer.
 
 from __future__ import annotations
 
-from typing import Any
-from pydantic import BaseModel, Field, field_validator
+from typing import Literal
 
+from pydantic import BaseModel, Field, field_validator
 
 # ── Ingest ────────────────────────────────────────────────────────────────────
 
 class IngestURLsRequest(BaseModel):
-    urls: list[str] = Field(..., min_length=1, description="List of URLs to ingest")
-    collection: str | None = Field(None, description="Optional collection override")
+    urls: list[str] = Field(..., min_length=1, max_length=20, description="Web pages to add")
 
 
 class IngestResponse(BaseModel):
@@ -54,27 +53,21 @@ class RetrievalDebugModel(BaseModel):
     dense_candidates: int
     rrf_candidates: int
     reranking_used: bool
+    best_rerank_score: float | None = None
     retrieval_latency_ms: float
     component_latencies: dict[str, float]
 
 
+Status = Literal["answered", "no_evidence", "llm_unavailable"]
+
+
 class QueryResponse(BaseModel):
+    status: Status
     answer: str
     sources: list[CitationModel]
     latency_ms: float
     model: str
     retrieval_debug: RetrievalDebugModel | None = None
-
-
-# ── Evaluate ──────────────────────────────────────────────────────────────────
-
-class EvaluateResponse(BaseModel):
-    baseline_retrieval: dict[str, Any]
-    hybrid_retrieval: dict[str, Any]
-    generation: dict[str, Any]
-    latency: dict[str, float]
-    delta: dict[str, Any]
-    metadata: dict[str, Any]
 
 
 # ── Health ────────────────────────────────────────────────────────────────────
@@ -84,5 +77,6 @@ class HealthResponse(BaseModel):
     collection_size: int
     bm25_indexed: int
     embedding_model: str
+    reranker_model: str
     llm_model: str
     version: str = "1.0.0"

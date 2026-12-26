@@ -4,86 +4,66 @@ src/api/routes/query.py
 
 from __future__ import annotations
 
-import time
 import logging
+import time
 
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
-from src.api.schemas import (
-    QueryRequest,
-    QueryResponse,
-    CitationModel,
-    RetrievalDebugModel,
-)
+from src.api.schemas import CitationModel, QueryRequest, QueryResponse, RetrievalDebugModel, Status
+from src.generation.generator import LLMUnavailable
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+NOT_FOUND = "The documents don't seem to cover this question, so I haven't guessed an answer."
+
 
 @router.post("", response_model=QueryResponse)
-async def query(request: Request, body: QueryRequest) -> QueryResponse:
+def query(request: Request, body: QueryRequest) -> QueryResponse:
     """
     Answer a question using hybrid retrieval + LLM generation.
 
-    Returns the answer with inline source citations and retrieval diagnostics.
+    `status` is "answered", "no_evidence" (nothing relevant enough was found) or
+    "llm_unavailable" (the passages were found, but no answer could be written).
     """
     t_start = time.perf_counter()
+    state = request.app.state
 
-    hybrid_retriever = request.app.state.hybrid_retriever
-    generator = request.app.state.generator
+    results, debug = state.hybrid_retriever.retrieve(
+        query=body.question,
+        top_k=body.top_k,
+        use_reranking=body.use_reranking,
+        doc_id=body.filter_doc_id,
+    )
+    if not results:
+        raise HTTPException(404, "No documents to search. Add some first.")
 
-    try:
-        # ── Retrieval ─────────────────────────────────────────────────────────
-        filter_meta = (
-            {"doc_id": {"$eq": body.filter_doc_id}} if body.filter_doc_id else None
-        )
-        results, debug = hybrid_retriever.retrieve(
-            query=body.question,
-            top_k=body.top_k,
-            use_reranking=body.use_reranking,
-        )
+    # Only the reranker's scores mean the same thing from one question to the next.
+    best = results[0].rerank_score
+    status: Status
+    if best is not None and best < state.settings.min_rerank_score:
+        status, answer, results = "no_evidence", NOT_FOUND, []
+    else:
+        try:
+            answer = state.generator.generate(body.question, results).answer
+            status = "answered"
+        except LLMUnavailable as exc:
+            status = "llm_unavailable"
+            answer = f"No written answer, because {exc}. These are the most relevant passages."
 
-        if not results:
-            raise HTTPException(
-                status_code=404,
-                detail="No relevant documents found. Try ingesting documents first.",
-            )
-
-        # ── Generation ────────────────────────────────────────────────────────
-        gen_result = generator.generate(
-            question=body.question,
-            retrieved_chunks=results,
-        )
-
-        total_latency_ms = (time.perf_counter() - t_start) * 1000
-
-        return QueryResponse(
-            answer=gen_result.answer,
-            sources=[
-                CitationModel(
-                    chunk_id=s["chunk_id"],
-                    document=s["document"],
-                    excerpt=s["excerpt"],
-                    score=s["score"],
-                    rerank_score=s.get("rerank_score"),
-                    source=s.get("source", ""),
-                )
-                for s in gen_result.sources
-            ],
-            latency_ms=round(total_latency_ms, 1),
-            model=gen_result.model,
-            retrieval_debug=RetrievalDebugModel(
-                bm25_candidates=debug.bm25_candidates,
-                dense_candidates=debug.dense_candidates,
-                rrf_candidates=debug.rrf_candidates,
-                reranking_used=debug.reranking_used,
-                retrieval_latency_ms=round(debug.latency_ms, 1),
-                component_latencies={k: round(v, 1) for k, v in debug.component_latencies.items()},
-            ),
-        )
-
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception("Query failed: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
+    return QueryResponse(
+        status=status,
+        answer=answer,
+        sources=[CitationModel(**r.to_citation()) for r in results],
+        latency_ms=round((time.perf_counter() - t_start) * 1000, 1),
+        model=state.generator.model_name,
+        retrieval_debug=RetrievalDebugModel(
+            bm25_candidates=debug.bm25_candidates,
+            dense_candidates=debug.dense_candidates,
+            rrf_candidates=debug.rrf_candidates,
+            reranking_used=debug.reranking_used,
+            best_rerank_score=best,
+            retrieval_latency_ms=round(debug.latency_ms, 1),
+            component_latencies={k: round(v, 1) for k, v in debug.component_latencies.items()},
+        ),
+    )

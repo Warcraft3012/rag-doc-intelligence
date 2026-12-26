@@ -1,85 +1,117 @@
 """
 tests/test_api.py
 
-Integration tests for FastAPI routes using httpx TestClient.
-Uses dependency overrides to mock heavy ML components.
+The real routes and error handling, with the search and answer models faked.
 """
 
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import MagicMock, patch
+
+from configs.settings import Settings
+from src.api.main import create_app
+from src.generation.generator import GenerationResult, LLMUnavailable, RAGGenerator, create_llm
+from src.ingestion.loader import DocumentLoader, _public_ip, html_title, html_to_text
+from src.ingestion.pipeline import IngestionResult
+from src.retrieval.hybrid_retriever import RetrievalDebugInfo, RetrievalResult
 
 
-def make_mock_app():
-    """Create FastAPI app with all ML dependencies mocked out."""
-    from fastapi import FastAPI
-    from fastapi.middleware.cors import CORSMiddleware
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def mock_lifespan(app):
-        # Mock all heavy state
-        settings = MagicMock()
-        settings.embedding_model = "all-MiniLM-L6-v2"
-        settings.groq_model = "llama-3.1-8b-instant"
-        settings.retrieval_fetch_k = 20
-        settings.eval_dataset_path = "data/eval_dataset.json"
-        settings.eval_k_values = [1, 3, 5]
-
-        mock_collection = MagicMock()
-        mock_collection.count.return_value = 42
-
-        mock_pipeline = MagicMock()
-        mock_pipeline.collection = mock_collection
-        mock_pipeline.get_all_chunks_for_bm25.return_value = ([], [], [])
-
-        mock_bm25 = MagicMock()
-        mock_bm25.corpus_size = 0
-        mock_bm25.is_built = False
-
-        mock_retriever = MagicMock()
-        mock_generator = MagicMock()
-
-        app.state.settings = settings
-        app.state.ingestion_pipeline = mock_pipeline
-        app.state.bm25_index = mock_bm25
-        app.state.hybrid_retriever = mock_retriever
-        app.state.generator = mock_generator
-        yield
-
-    app = FastAPI(lifespan=mock_lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-    from src.api.routes.health import router as health_router
-    app.include_router(health_router, tags=["health"])
-
-    return app
+def found(score):
+    result = RetrievalResult("a_1", "A\nText.", score, {"title": "A", "doc_id": "a"}, rerank_score=score)
+    return [result], RetrievalDebugInfo("q", 1, 1, 1, 1, True, 5.0)
 
 
 @pytest.fixture
-def client():
-    app = make_mock_app()
-    with TestClient(app) as c:
-        yield c
+def client(tmp_path):
+    app = create_app()  # used without "with", so the real models are never loaded
+    app.state.settings = Settings(
+        _env_file=None, min_rerank_score=0.5, max_upload_mb=1, eval_report_path=str(tmp_path / "none.json")
+    )
+    app.state.bm25_index = SimpleNamespace(corpus_size=3)
+    app.state.hybrid_retriever = MagicMock()
+    app.state.hybrid_retriever.retrieve.return_value = found(0.9)
+    app.state.generator = MagicMock(model_name="fake")
+    app.state.generator.generate.return_value = GenerationResult("An answer.", [])
+    app.state.ingestion_pipeline = MagicMock(loader=DocumentLoader())
+    app.state.ingestion_pipeline.collection.count.return_value = 3
+    app.state.ingestion_pipeline.ingest_documents.side_effect = lambda docs: IngestionResult(
+        [d["doc_id"] for d in docs], len(docs), 0.1, []
+    )
+    return TestClient(app, raise_server_exceptions=False)
 
 
-class TestHealthEndpoint:
+class TestQuery:
 
-    def test_health_returns_200(self, client):
-        response = client.get("/health")
-        assert response.status_code == 200
+    def ask(self, client, **extra):
+        return client.post("/query", json={"question": "What is A?", **extra})
 
-    def test_health_schema(self, client):
-        data = client.get("/health").json()
-        assert "status" in data
-        assert "collection_size" in data
-        assert "bm25_indexed" in data
-        assert "embedding_model" in data
-        assert "llm_model" in data
+    def test_answer_with_sources(self, client):
+        body = self.ask(client, filter_doc_id="a").json()
+        assert (body["status"], body["answer"], body["sources"][0]["excerpt"]) == ("answered", "An answer.", "Text.")
+        assert client.app.state.hybrid_retriever.retrieve.call_args.kwargs["doc_id"] == "a"
 
-    def test_health_status_ok(self, client):
-        data = client.get("/health").json()
-        assert data["status"] == "ok"
+    def test_weak_evidence_is_refused_without_calling_the_llm(self, client):
+        client.app.state.hybrid_retriever.retrieve.return_value = found(0.2)
+        body = self.ask(client).json()
+        assert body["status"] == "no_evidence" and body["sources"] == []
+        client.app.state.generator.generate.assert_not_called()
+
+    def test_passages_still_come_back_when_the_llm_is_down(self, client):
+        client.app.state.generator.generate.side_effect = LLMUnavailable("it is down")
+        body = self.ask(client).json()
+        assert body["status"] == "llm_unavailable" and len(body["sources"]) == 1
+
+    def test_no_documents_is_a_clear_404(self, client):
+        client.app.state.hybrid_retriever.retrieve.return_value = ([], found(0)[1])
+        assert self.ask(client).status_code == 404
+
+    def test_internal_errors_are_not_shown(self, client):
+        client.app.state.hybrid_retriever.retrieve.side_effect = RuntimeError("secret path")
+        response = self.ask(client)
+        assert response.status_code == 500 and "secret" not in response.text
+
+
+class TestOtherRoutes:
+
+    def test_health(self, client):
+        body = client.get("/health").json()
+        assert (body["status"], body["bm25_indexed"], body["llm_model"]) == ("ok", 3, "fake")
+
+    def test_missing_report_is_a_404(self, client):
+        assert client.get("/evaluate").status_code == 404
+
+    def test_upload_reports_each_bad_file(self, client):
+        files = [
+            ("files", ("good.txt", b"# A title\nText")),
+            ("files", ("../../plain.txt", b"Text")),
+            ("files", ("virus.exe", b"x")),
+            ("files", ("big.txt", b"x" * (1024 * 1024 + 1))),
+            ("files", ("broken.pdf", b"not a pdf")),
+        ]
+        body = client.post("/ingest/files", files=files).json()
+        assert body["doc_ids"] == ["good", "plain"]
+        assert [e.split(":")[0] for e in body["errors"]] == ["virus.exe", "big.txt", "broken.pdf"]
+        docs = client.app.state.ingestion_pipeline.ingest_documents.call_args.args[0]
+        assert [d["metadata"]["title"] for d in docs] == ["A title", "plain"]
+
+    def test_nothing_added_is_an_error(self, client):
+        response = client.post("/ingest/files", files=[("files", ("a.exe", b"x"))])
+        assert response.status_code == 400 and "a.exe" in response.json()["detail"]
+
+
+class TestAnswerModelChoice:
+
+    def test_groq_then_ollama_then_none(self):
+        assert create_llm(Settings(_env_file=None, groq_api_key="x", ollama_model="y"))[1] == "openai/gpt-oss-20b"
+        assert create_llm(Settings(_env_file=None, groq_api_key="", ollama_model="y"))[1] == "y"
+        assert create_llm(Settings(_env_file=None, groq_api_key="", ollama_model="")) == (None, "none")
+
+    def test_no_model_is_reported_not_crashed(self):
+        with pytest.raises(LLMUnavailable):
+            RAGGenerator(None).generate("q", [])
 
 
 class TestQuerySchema:
@@ -96,50 +128,55 @@ class TestQuerySchema:
         assert req.question == "hello"
 
     def test_query_request_empty_raises(self):
-        from src.api.schemas import QueryRequest
         from pydantic import ValidationError
+
+        from src.api.schemas import QueryRequest
         with pytest.raises(ValidationError):
             QueryRequest(question="   ")
 
     def test_query_request_top_k_bounds(self):
-        from src.api.schemas import QueryRequest
         from pydantic import ValidationError
+
+        from src.api.schemas import QueryRequest
         with pytest.raises(ValidationError):
             QueryRequest(question="valid", top_k=0)
         with pytest.raises(ValidationError):
             QueryRequest(question="valid", top_k=21)
 
     def test_ingest_request_requires_urls(self):
-        from src.api.schemas import IngestURLsRequest
         from pydantic import ValidationError
+
+        from src.api.schemas import IngestURLsRequest
         with pytest.raises(ValidationError):
             IngestURLsRequest(urls=[])
-
-    def test_health_response_schema(self):
-        from src.api.schemas import HealthResponse
-        h = HealthResponse(
-            status="ok",
-            collection_size=100,
-            bm25_indexed=95,
-            embedding_model="all-MiniLM-L6-v2",
-            llm_model="llama-3.1-8b-instant",
-        )
-        assert h.version == "1.0.0"
 
 
 class TestLoaderUnit:
 
-    def test_strip_html(self):
-        from src.ingestion.loader import DocumentLoader
-        loader = DocumentLoader()
-        html = "<html><body><h1>Title</h1><p>Hello &amp; world</p></body></html>"
-        text = loader._strip_html(html)
-        assert "Title" in text
-        assert "Hello & world" in text
-        assert "<" not in text
+    def test_html_to_text(self):
+        page = """<head><title>My page | Site</title></head><nav>Menu</nav><main><h1>Title</h1>
+        <p>Hello &amp; <b>world</b></p><pre><span>def</span> f():\n    <i>return</i> 1</pre></main><footer>End</footer>"""
+        text = html_to_text(page)
+        assert "Hello & world" in text and "def f():\n    return 1" in text
+        assert not any(x in text for x in ("<", "Menu", "End", "My page"))
+        assert html_title(page) == "My page"
+
+    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "10.0.0.5", "192.168.1.1", "169.254.169.254", "0.0.0.0"])
+    def test_private_addresses_are_refused(self, host):
+        docs, errors = DocumentLoader().load_urls([f"http://{host}:8000/health"])
+        assert docs == [] and "not on the public internet" in errors[0]
+
+    def test_other_schemes_are_refused(self):
+        assert "only http" in DocumentLoader().load_urls(["file:///etc/passwd"])[1][0]
+
+    def test_redirect_to_a_private_address_is_refused(self, monkeypatch):
+        monkeypatch.setattr("src.ingestion.loader._public_ip", lambda h: "93.184.216.34" if h == "ok.test" else _public_ip(h))
+        redirect = httpx.MockTransport(lambda r: httpx.Response(302, headers={"location": "http://127.0.0.1/x"}))
+        real_client = httpx.Client
+        monkeypatch.setattr("src.ingestion.loader.httpx.Client", lambda **kw: real_client(transport=redirect))
+        assert "not on the public internet" in DocumentLoader().load_urls(["http://ok.test/"])[1][0]
 
     def test_load_text(self):
-        from src.ingestion.loader import DocumentLoader
         loader = DocumentLoader()
         doc = loader.load_text("Some text content", doc_id="test_id")
         assert doc["text"] == "Some text content"

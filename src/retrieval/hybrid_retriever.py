@@ -52,9 +52,10 @@ class RetrievalResult:
 
     def to_citation(self) -> dict[str, Any]:
         """Serialise to citation-friendly dict for API responses."""
+        text = self.text.removeprefix(f"{self.metadata.get('title')}\n")
         return {
             "chunk_id": self.chunk_id,
-            "excerpt": self.text[:400] + ("..." if len(self.text) > 400 else ""),
+            "excerpt": text[:400] + ("..." if len(text) > 400 else ""),
             "score": round(self.score, 4),
             "document": self.metadata.get("title", self.metadata.get("doc_id", "Unknown")),
             "source": self.metadata.get("source", ""),
@@ -85,6 +86,7 @@ class HybridRetriever:
     dense_retriever: ChromaDB-backed dense retriever.
     reranker       : Cross-encoder reranker (optional but recommended).
     fetch_k        : Number of candidates to fetch from each retriever before fusion.
+    rerank_k       : Number of fused candidates the reranker reads (the slowest step).
     """
 
     def __init__(
@@ -93,17 +95,20 @@ class HybridRetriever:
         dense_retriever: DenseRetriever,
         reranker: CrossEncoderReranker | None = None,
         fetch_k: int = 20,
+        rerank_k: int = 10,
     ):
         self.bm25_index = bm25_index
         self.dense_retriever = dense_retriever
         self.reranker = reranker
         self.fetch_k = fetch_k
+        self.rerank_k = rerank_k
 
     def retrieve(
         self,
         query: str,
         top_k: int = 5,
         use_reranking: bool = True,
+        doc_id: str | None = None,
     ) -> tuple[list[RetrievalResult], RetrievalDebugInfo]:
         """
         Full hybrid retrieval pipeline.
@@ -113,6 +118,7 @@ class HybridRetriever:
         query         : User query.
         top_k         : Final number of results to return.
         use_reranking : Apply cross-encoder re-ranking on RRF candidates.
+        doc_id        : Search inside this one document only.
 
         Returns
         -------
@@ -123,12 +129,18 @@ class HybridRetriever:
 
         # ── Stage 1: BM25 sparse search ───────────────────────────────────────
         t0 = time.perf_counter()
-        bm25_results = self.bm25_index.search(query, top_k=self.fetch_k)
+        bm25_results = (
+            self.bm25_index.search(query, top_k=self.fetch_k, doc_id=doc_id)
+            if self.bm25_index.is_built
+            else []
+        )
         component_latencies["bm25_ms"] = (time.perf_counter() - t0) * 1000
 
         # ── Stage 2: Dense vector search ─────────────────────────────────────
         t0 = time.perf_counter()
-        dense_results = self.dense_retriever.search(query, top_k=self.fetch_k)
+        dense_results = self.dense_retriever.search(
+            query, top_k=self.fetch_k, filter_metadata={"doc_id": doc_id} if doc_id else None
+        )
         component_latencies["dense_ms"] = (time.perf_counter() - t0) * 1000
 
         # ── Stage 3: RRF fusion ───────────────────────────────────────────────
@@ -145,7 +157,7 @@ class HybridRetriever:
         final_results: list[RetrievalResult] = []
 
         if use_reranking and self.reranker is not None and fused:
-            # Feed top fetch_k fused candidates to cross-encoder
+            # Feed the top fused candidates to cross-encoder
             candidates_for_rerank = [
                 {
                     "chunk_id": cid,
@@ -153,7 +165,7 @@ class HybridRetriever:
                     "score": data["rrf_score"],
                     "metadata": data["metadata"],
                 }
-                for cid, data in list(fused.items())[: self.fetch_k]
+                for cid, data in list(fused.items())[: max(self.rerank_k, top_k)]
             ]
 
             reranked: list[RankedResult] = self.reranker.rerank(

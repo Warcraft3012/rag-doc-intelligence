@@ -1,0 +1,10 @@
+.git
+.env
+.venv
+.cache
+.chroma_db
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/__pycache__
+data/raw

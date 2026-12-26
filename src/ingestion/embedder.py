@@ -10,11 +10,9 @@ Wraps sentence-transformers with:
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
@@ -41,7 +39,7 @@ class Embedder:
 
     def __init__(
         self,
-        model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+        model_name: str = "BAAI/bge-small-en-v1.5",
         batch_size: int = 64,
         cache_dir: str | Path | None = ".cache/embeddings",
         normalize: bool = True,
@@ -56,7 +54,7 @@ class Embedder:
 
         logger.info("Loading embedding model: %s", model_name)
         self._model = SentenceTransformer(model_name)
-        self.embedding_dim: int = self._model.get_sentence_embedding_dimension()
+        self.embedding_dim: int = self._model.get_embedding_dimension() or 0
         logger.info("Embedding dim: %d", self.embedding_dim)
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
@@ -94,7 +92,7 @@ class Embedder:
         # ── Batched inference ─────────────────────────────────────────────────
         batch_embeddings: list[np.ndarray] = []
         for batch in _batched(uncached_texts, self.batch_size):
-            emb = self._model.encode(
+            emb = self._model.encode_document(
                 batch,
                 normalize_embeddings=self.normalize,
                 show_progress_bar=False,
@@ -112,8 +110,11 @@ class Embedder:
         return result
 
     def embed_query(self, query: str) -> np.ndarray:
-        """Embed a single query string. Returns shape (embedding_dim,)."""
-        return self.embed_texts([query])[0]
+        """Embed a question. Not cached: visitors' questions must not pile up on disk."""
+        emb = self._model.encode_query(
+            query, normalize_embeddings=self.normalize, show_progress_bar=False
+        )
+        return np.asarray(emb, dtype=np.float32)
 
     # ── Cache helpers ─────────────────────────────────────────────────────────
 
@@ -130,7 +131,7 @@ class Embedder:
         path = self._cache_path(text)
         if path.exists():
             try:
-                return np.load(str(path))
+                return np.asarray(np.load(str(path)))
             except Exception:
                 path.unlink(missing_ok=True)
         return None
