@@ -52,6 +52,7 @@ async def lifespan(app: FastAPI):
     app.state.bm25_index = parts.pipeline.bm25_index
     app.state.hybrid_retriever = parts.retriever
     app.state.generator = parts.generator
+    app.state.checker = parts.checker
 
     logger.info("✅ All systems ready. API is live.")
     yield

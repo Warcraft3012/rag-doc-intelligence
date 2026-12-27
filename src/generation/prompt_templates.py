@@ -11,14 +11,17 @@ from langchain_core.prompts import (
     SystemMessagePromptTemplate,
 )
 
+# The exact sentence lets the app recognise a refusal
+REFUSAL = "I don't have enough information in the provided documents."
+
 # ── System prompt ─────────────────────────────────────────────────────────────
-_SYSTEM_TEMPLATE = """You are a precise technical assistant with deep knowledge of Python and software engineering documentation.
+_SYSTEM_TEMPLATE = f"""You are a precise technical assistant with deep knowledge of Python and software engineering documentation.
 
 Your task: answer the user's question using ONLY the provided context passages.
 
 Rules:
-1. Ground every claim in the context. If the answer isn't there, say "I don't have enough information in the provided documents."
-2. Cite your sources using [Source: <document_name>, Chunk: <chunk_id>] inline.
+1. Ground every claim in the context. If the answer isn't there, reply only with: {REFUSAL}
+2. End every sentence with the number of the passage it came from, like [1] or [2].
 3. Be concise but complete. Prefer bullet points for multi-part answers.
 4. For code-related questions, include exact code snippets from the context.
 5. Never fabricate information or hallucinate document content.
@@ -27,7 +30,7 @@ Rules:
 
 _HUMAN_TEMPLATE = (
     "Context passages:\n{context}\n\nQuestion: {question}\n\n"
-    "Reply with the final answer only: no analysis, and no description of the passages."
+    "Reply with the final answer only, in full sentences: no analysis, and no description of the passages."
 )
 
 RAG_PROMPT = ChatPromptTemplate.from_messages([
@@ -54,21 +57,6 @@ QUESTION_REWRITE_PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 
-def format_context(chunks: list[dict]) -> str:
-    """
-    Format retrieved chunks into the context string injected into the prompt.
-
-    Each chunk is formatted as:
-      [Source: <title>, Chunk: <chunk_id>]
-      <text>
-    """
-    formatted_parts: list[str] = []
-    for i, chunk in enumerate(chunks, 1):
-        doc_title = chunk.get("metadata", {}).get("title", chunk.get("chunk_id", f"chunk_{i}"))
-        chunk_id = chunk.get("chunk_id", f"chunk_{i}")
-        text = chunk.get("text", "")
-        formatted_parts.append(
-            f"[Source: {doc_title}, Chunk: {chunk_id}]\n{text}"
-        )
-
-    return "\n\n---\n\n".join(formatted_parts)
+def format_context(passages: list[str]) -> str:
+    """Number the passages, so the answer can cite them as [1], [2]."""
+    return "\n\n---\n\n".join(f"[{i}] {text}" for i, text in enumerate(passages, 1))

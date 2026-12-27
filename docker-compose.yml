@@ -2,6 +2,7 @@ services:
   api:
     build: .
     image: rag-doc-intelligence
+    command: sh -c "python scripts/load_samples.py && uvicorn src.api.main:app --host 0.0.0.0"
     # This computer only: there is no login, so don't open it to a network
     ports:
       - "127.0.0.1:8000:8000"
@@ -22,7 +23,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 5
-      start_period: 300s # the first start downloads the search models
+      start_period: 900s # the first start loads the sample documents and models
 
   streamlit:
     image: rag-doc-intelligence

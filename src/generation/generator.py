@@ -8,10 +8,7 @@ Handles prompt assembly, streaming, and output with citations.
 from __future__ import annotations
 
 import logging
-import time
-from collections.abc import AsyncIterator
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Iterator
 
 import httpx
 from langchain_core.language_models import BaseChatModel
@@ -70,14 +67,6 @@ def create_llm(settings: Settings) -> tuple[BaseChatModel | None, str]:
     return None, "none"
 
 
-@dataclass
-class GenerationResult:
-    answer: str
-    sources: list[dict[str, Any]]
-    latency_ms: float = 0.0
-    model: str = ""
-
-
 class RAGGenerator:
     """
     Orchestrates the RAG generation step:
@@ -93,84 +82,19 @@ class RAGGenerator:
         self.model_name = model_name
         self._chain = RAG_PROMPT | llm | StrOutputParser() if llm else None
 
-    def generate(
-        self,
-        question: str,
-        retrieved_chunks: list[RetrievalResult],
-    ) -> GenerationResult:
-        """
-        Generate an answer from retrieved chunks.
-
-        Parameters
-        ----------
-        question         : User's question.
-        retrieved_chunks : Ordered list of retrieved context chunks.
-
-        Returns
-        -------
-        GenerationResult with answer text and source citations.
-        """
+    def stream(self, question: str, chunks: list[RetrievalResult]) -> Iterator[str]:
+        """Write the answer piece by piece. Raises LLMUnavailable if none can be written."""
         if self._chain is None:
             raise LLMUnavailable("no answer model is set up")
-        t0 = time.perf_counter()
-
-        # Format context for prompt injection
-        chunks_as_dicts = [
-            {
-                "chunk_id": r.chunk_id,
-                "text": r.text,
-                "metadata": r.metadata,
-            }
-            for r in retrieved_chunks
-        ]
-        context_str = format_context(chunks_as_dicts)
-
-        # Invoke the chain
+        context = format_context([r.text for r in chunks])
+        wrote_something = False
         try:
-            answer = self._chain.invoke({"context": context_str, "question": question})
+            for piece in self._chain.stream({"context": context, "question": question}):
+                wrote_something = wrote_something or bool(piece.strip())
+                if wrote_something:  # a model that thinks first sends empty pieces
+                    yield piece
         except Exception as exc:
             logger.exception("LLM generation failed")
             raise LLMUnavailable("the answer model did not respond") from exc
-        if not answer.strip():
+        if not wrote_something:
             raise LLMUnavailable("the answer model returned nothing")
-
-        latency_ms = (time.perf_counter() - t0) * 1000
-
-        # Build source citations from retrieved chunks
-        sources = [r.to_citation() for r in retrieved_chunks]
-
-        logger.info(
-            "Generation complete: %.0fms | answer_len=%d | sources=%d",
-            latency_ms,
-            len(answer),
-            len(sources),
-        )
-
-        return GenerationResult(
-            answer=answer,
-            sources=sources,
-            latency_ms=latency_ms,
-            model=self.model_name,
-        )
-
-    async def astream(
-        self,
-        question: str,
-        retrieved_chunks: list[RetrievalResult],
-    ) -> AsyncIterator[str]:
-        """
-        Async streaming generation — yields tokens as they arrive.
-        Use with FastAPI StreamingResponse for real-time UI updates.
-        """
-        if self._chain is None:
-            raise LLMUnavailable("no answer model is set up")
-        chunks_as_dicts = [
-            {"chunk_id": r.chunk_id, "text": r.text, "metadata": r.metadata}
-            for r in retrieved_chunks
-        ]
-        context_str = format_context(chunks_as_dicts)
-
-        async for token in self._chain.astream(
-            {"context": context_str, "question": question}
-        ):
-            yield token

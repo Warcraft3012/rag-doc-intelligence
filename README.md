@@ -2,14 +2,14 @@
 
 Ask questions about your documents and get answers with their sources. It is a retrieval-augmented generation (RAG) system: it finds the relevant passages first, then a language model answers from those passages only.
 
-It combines keyword and meaning-based search, re-sorts the results with a reranking model, says so when the documents don't cover a question, and comes with an accuracy test you can repeat.
+It combines keyword and meaning-based search, re-sorts the results with a reranking model, says so when the documents don't cover a question, checks each sentence of its answers against the sources, and comes with an accuracy test you can repeat.
 
 ## How it works
 
 ```
 question ─┬─ keyword search (BM25) ───────────┐
           └─ meaning search (embeddings) ─────┴─ merge ranks ─ reranker ─┬─ too weak ── "not in the documents"
-                                                                         └─ top passages ── LLM ── answer + sources
+                                                                         └─ top passages ── LLM ── answer ── check ── answer + sources
 ```
 
 | Step | What it uses |
@@ -20,6 +20,7 @@ question ─┬─ keyword search (BM25) ───────────┐
 | Merging | Reciprocal rank fusion: compares positions, so the two kinds of score never have to match |
 | Reranking | `Alibaba-NLP/gte-reranker-modernbert-base`, compressed to int8, on the best 10 |
 | Answer | Groq (`openai/gpt-oss-20b`), or any local Ollama model |
+| Answer check | `cross-encoder/nli-deberta-v3-small` asks whether a source supports each sentence |
 | App | FastAPI and Streamlit |
 
 The search models are free and run on your machine. Only Groq needs a key.
@@ -39,58 +40,81 @@ MRR is the mean reciprocal rank: 1.0 would mean the evidence is always in the fi
 
 It stopped 15 of 20 questions that the documents can't answer before they reached the LLM, and wrongly stopped 0 of 80 that they can. The cut-off was chosen on these same questions, so expect somewhat worse on others.
 
-**Limits of this test:** a small local model wrote the questions, so a difference of 2 or 3 questions is noise. It measures search only, not how good the written answers are.
+### Answer check
 
-Repeat it with `python scripts/run_eval.py`.
+| Tested on | Supported sentences passed | Unsupported sentences flagged |
+|---|---|---|
+| 36 true and 36 altered sentences | 89% | 97% |
+| 17 sentences from real `qwen3:4b` answers, judged by hand | 12 of 15 | 2 of 2 |
+
+It takes about 0.2 seconds per sentence. Treat a warning as "look at the source", not as "this is wrong": sentences that combine several facts are sometimes flagged although they are right.
+
+**Limits of the search test:** a small local model wrote the questions, so a difference of 2 or 3 questions is noise.
+
+Repeat the search test with `python scripts/run_eval.py`.
 
 ## Run it
 
-You need Python 3.11 or newer.
+You need Python 3.11 or newer. The first start takes about 10 minutes: it installs the libraries into `.venv`, downloads the search models and indexes 51 sample documents. Later starts skip all that.
 
 ```bash
 git clone https://github.com/Warcraft3012/rag-doc-intelligence.git
 cd rag-doc-intelligence
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env             # Windows: copy .env.example .env
+python run.py                    # Windows: or double-click start.bat
 ```
 
-Choose what writes the answers in `.env`:
+The app opens at http://localhost:8501. It shows each search step as it finishes, with its time and results.
+
+Without any setup it finds and shows the matching passages. To get written answers, copy `.env.example` to `.env`, choose a model there and start again:
 
 - **Groq:** set `GROQ_API_KEY` (free key at [console.groq.com](https://console.groq.com)).
-- **Ollama:** set `OLLAMA_MODEL` to a model you have pulled. No key needed. Small models that think first can be slow: `qwen3:4b` took 8 to 30 seconds on a laptop and sometimes gave no answer.
-- **Neither:** search still works and shows the matching passages.
+- **Ollama:** set `OLLAMA_MODEL` to a model you have pulled. No key needed. Small models that think first can be slow: `qwen3:4b` took 16 to 80 seconds on a laptop, and 2 of 12 questions got no answer.
 
-Then load the sample documents and start both parts, each in its own terminal:
+### In your browser, free
 
-```bash
-python scripts/fetch_peps.py     # download 51 PEPs
-python scripts/run_ingest.py     # index them: about 2 minutes on a laptop CPU
-uvicorn src.api.main:app         # API: http://localhost:8000/docs
-streamlit run streamlit_app/app.py   # app: http://localhost:8501
-```
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Warcraft3012/rag-doc-intelligence)
+
+GitHub Codespaces runs your own private copy, so you install nothing. Create the codespace and wait for the first start; the app then opens beside the code. If it doesn't, open port 8501 in the **Ports** tab.
+
+- A free GitHub account includes about 60 hours a month on the 2-core machine. Stop or delete the codespace when you finish.
+- For written answers, add a [Codespaces secret](https://github.com/settings/codespaces) named `GROQ_API_KEY` for this repository.
 
 ### With Docker
 
 ```bash
-docker compose up --build
-docker compose exec api python scripts/fetch_peps.py
-docker compose exec api python scripts/run_ingest.py
-docker compose restart api
+docker compose up --build        # app: http://localhost:8501
 ```
+
+### On a public server
+
+The app needs about 2.5 GB of memory, which is more than most free hosts give. On a Linux server with at least 4 GB, Docker and a domain name:
+
+1. Clone the project, add your key to `.env`, and run `docker compose up -d --build`. The app is then reachable from that server only.
+2. Put a password and HTTPS in front with [Caddy](https://caddyserver.com). Run `caddy hash-password`, then use this `Caddyfile`:
+
+```
+your-domain.com {
+    basic_auth {
+        yourname <the hash>
+    }
+    reverse_proxy 127.0.0.1:8501
+}
+```
+
+Everyone with the password shares the same documents and your key's usage limit.
 
 ## API
 
 | Route | Purpose |
 |---|---|
 | `POST /query` | `{"question": "...", "top_k": 5, "use_reranking": true, "filter_doc_id": null}` |
+| `POST /query/stream` | The same, live: one JSON object per line for each step and piece of the answer |
 | `POST /ingest/files` | Upload PDF, TXT, MD or RST files |
 | `POST /ingest/urls` | Add public web pages: `{"urls": ["https://..."]}` |
 | `GET /evaluate` | The saved accuracy report |
 | `GET /health` | Status, index size and models |
 
-`/query` returns the answer, its sources with scores, the time each step took, and a `status`: `answered`, `no_evidence` or `llm_unavailable`.
+`/query` returns the answer, its sources with scores, the time each step took, a check of each sentence, and a `status`: `answered`, `no_evidence` or `llm_unavailable`.
 
 ## Safety
 

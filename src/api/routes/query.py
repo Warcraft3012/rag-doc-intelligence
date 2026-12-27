@@ -4,18 +4,30 @@ src/api/routes/query.py
 
 from __future__ import annotations
 
+import json
 import logging
-import time
+from collections.abc import Iterator
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
-from src.api.schemas import CitationModel, QueryRequest, QueryResponse, RetrievalDebugModel, Status
-from src.generation.generator import LLMUnavailable
+from src.answering import NoDocuments, answer_events
+from src.api.schemas import QueryRequest, QueryResponse
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-NOT_FOUND = "The documents don't seem to cover this question, so I haven't guessed an answer."
+
+def _events(request: Request, body: QueryRequest) -> Iterator[dict[str, Any]]:
+    state = request.app.state
+    return answer_events(
+        body,
+        state.hybrid_retriever,
+        state.generator,
+        state.checker,
+        state.settings.min_rerank_score,
+    )
 
 
 @router.post("", response_model=QueryResponse)
@@ -23,47 +35,30 @@ def query(request: Request, body: QueryRequest) -> QueryResponse:
     """
     Answer a question using hybrid retrieval + LLM generation.
 
-    `status` is "answered", "no_evidence" (nothing relevant enough was found) or
+    `status` is "answered", "no_evidence" (the documents don't cover it) or
     "llm_unavailable" (the passages were found, but no answer could be written).
+    `checks` says for each sentence of the answer whether a source supports it.
     """
-    t_start = time.perf_counter()
-    state = request.app.state
+    try:
+        *_, last = _events(request, body)
+    except NoDocuments as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return QueryResponse(**last["response"])
 
-    results, debug = state.hybrid_retriever.retrieve(
-        query=body.question,
-        top_k=body.top_k,
-        use_reranking=body.use_reranking,
-        doc_id=body.filter_doc_id,
-    )
-    if not results:
-        raise HTTPException(404, "No documents to search. Add some first.")
 
-    # Only the reranker's scores mean the same thing from one question to the next.
-    best = results[0].rerank_score
-    status: Status
-    if best is not None and best < state.settings.min_rerank_score:
-        status, answer, results = "no_evidence", NOT_FOUND, []
-    else:
+@router.post("/stream")
+def query_stream(request: Request, body: QueryRequest) -> StreamingResponse:
+    """The same, live: one JSON object per line. See src/answering.py for the events."""
+
+    def lines() -> Iterator[str]:
+        # The reply has already started, so a failure can only be reported inside it
         try:
-            answer = state.generator.generate(body.question, results).answer
-            status = "answered"
-        except LLMUnavailable as exc:
-            status = "llm_unavailable"
-            answer = f"No written answer, because {exc}. These are the most relevant passages."
+            for event in _events(request, body):
+                yield json.dumps(event) + "\n"
+        except NoDocuments as exc:
+            yield json.dumps({"event": "error", "detail": str(exc)}) + "\n"
+        except Exception:
+            logger.exception("Query failed")
+            yield json.dumps({"event": "error", "detail": "Something went wrong."}) + "\n"
 
-    return QueryResponse(
-        status=status,
-        answer=answer,
-        sources=[CitationModel(**r.to_citation()) for r in results],
-        latency_ms=round((time.perf_counter() - t_start) * 1000, 1),
-        model=state.generator.model_name,
-        retrieval_debug=RetrievalDebugModel(
-            bm25_candidates=debug.bm25_candidates,
-            dense_candidates=debug.dense_candidates,
-            rrf_candidates=debug.rrf_candidates,
-            reranking_used=debug.reranking_used,
-            best_rerank_score=best,
-            retrieval_latency_ms=round(debug.latency_ms, 1),
-            component_latencies={k: round(v, 1) for k, v in debug.component_latencies.items()},
-        ),
-    )
+    return StreamingResponse(lines(), media_type="application/x-ndjson")

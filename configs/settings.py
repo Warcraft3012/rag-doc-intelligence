@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     groq_max_tokens: int = 2048
     ollama_model: str = ""
     ollama_base_url: str = "http://localhost:11434"
+    checker_model: str = "cross-encoder/nli-deberta-v3-small"  # empty = don't check answers
+    min_support: float = 0.5             # sentences below this are marked as not supported
 
     # ── Embeddings ───────────────────────────────────────────────────────────
     embedding_model: str = "BAAI/bge-small-en-v1.5"

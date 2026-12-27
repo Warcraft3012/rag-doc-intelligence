@@ -4,6 +4,7 @@ tests/test_api.py
 The real routes and error handling, with the search and answer models faked.
 """
 
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -13,15 +14,24 @@ from fastapi.testclient import TestClient
 
 from configs.settings import Settings
 from src.api.main import create_app
-from src.generation.generator import GenerationResult, LLMUnavailable, RAGGenerator, create_llm
+from src.generation.checker import SentenceCheck
+from src.generation.generator import LLMUnavailable, RAGGenerator, create_llm
+from src.generation.prompt_templates import REFUSAL
 from src.ingestion.loader import DocumentLoader, _public_ip, html_title, html_to_text
 from src.ingestion.pipeline import IngestionResult
-from src.retrieval.hybrid_retriever import RetrievalDebugInfo, RetrievalResult
+from src.retrieval.hybrid_retriever import RetrievalDebugInfo, RetrievalResult, SearchStep
 
 
 def found(score):
     result = RetrievalResult("a_1", "A\nText.", score, {"title": "A", "doc_id": "a"}, rerank_score=score)
     return [result], RetrievalDebugInfo("q", 1, 1, 1, 1, True, 5.0)
+
+
+def fake_search(results, debug):
+    def steps(*args):
+        yield SearchStep("keyword", 1.0, results)
+        return results, debug
+    return steps
 
 
 @pytest.fixture
@@ -32,9 +42,11 @@ def client(tmp_path):
     )
     app.state.bm25_index = SimpleNamespace(corpus_size=3)
     app.state.hybrid_retriever = MagicMock()
-    app.state.hybrid_retriever.retrieve.return_value = found(0.9)
+    app.state.hybrid_retriever.retrieve_steps.side_effect = fake_search(*found(0.9))
     app.state.generator = MagicMock(model_name="fake")
-    app.state.generator.generate.return_value = GenerationResult("An answer.", [])
+    app.state.generator.stream.side_effect = lambda q, chunks: iter(["An ", "answer."])
+    app.state.checker = MagicMock()
+    app.state.checker.check.return_value = [SentenceCheck("An answer.", True, 0.9, 1)]
     app.state.ingestion_pipeline = MagicMock(loader=DocumentLoader())
     app.state.ingestion_pipeline.collection.count.return_value = 3
     app.state.ingestion_pipeline.ingest_documents.side_effect = lambda docs: IngestionResult(
@@ -51,25 +63,45 @@ class TestQuery:
     def test_answer_with_sources(self, client):
         body = self.ask(client, filter_doc_id="a").json()
         assert (body["status"], body["answer"], body["sources"][0]["excerpt"]) == ("answered", "An answer.", "Text.")
-        assert client.app.state.hybrid_retriever.retrieve.call_args.kwargs["doc_id"] == "a"
+        assert body["checks"] == [{"text": "An answer.", "supported": True, "score": 0.9, "source": 1}]
+        assert client.app.state.hybrid_retriever.retrieve_steps.call_args.args[3] == "a"
+
+    def test_live_answer_sends_each_event(self, client):
+        response = client.post("/query/stream", json={"question": "What is A?"})
+        events = [json.loads(line) for line in response.text.splitlines()]
+        assert [e["event"] for e in events] == ["step", "token", "token", "answer"]
+        assert events[0]["top"][0]["document"] == "A"
+        assert events[-1]["response"]["answer"] == "An answer."
+
+    def test_live_failures_arrive_as_events(self, client):
+        search = client.app.state.hybrid_retriever.retrieve_steps
+        for failure, detail in ((fake_search([], found(0)[1]), "No documents"), (RuntimeError("secret"), "Something")):
+            search.side_effect = failure
+            last = json.loads(client.post("/query/stream", json={"question": "What?"}).text.splitlines()[-1])
+            assert last["event"] == "error" and last["detail"].startswith(detail)
+
+    def test_refusal_by_the_llm_is_not_an_answer(self, client):
+        client.app.state.generator.stream.side_effect = lambda q, chunks: iter([REFUSAL])
+        assert self.ask(client).json()["status"] == "no_evidence"
+        client.app.state.checker.check.assert_not_called()
 
     def test_weak_evidence_is_refused_without_calling_the_llm(self, client):
-        client.app.state.hybrid_retriever.retrieve.return_value = found(0.2)
+        client.app.state.hybrid_retriever.retrieve_steps.side_effect = fake_search(*found(0.2))
         body = self.ask(client).json()
         assert body["status"] == "no_evidence" and body["sources"] == []
-        client.app.state.generator.generate.assert_not_called()
+        client.app.state.generator.stream.assert_not_called()
 
     def test_passages_still_come_back_when_the_llm_is_down(self, client):
-        client.app.state.generator.generate.side_effect = LLMUnavailable("it is down")
+        client.app.state.generator.stream.side_effect = LLMUnavailable("it is down")
         body = self.ask(client).json()
         assert body["status"] == "llm_unavailable" and len(body["sources"]) == 1
 
     def test_no_documents_is_a_clear_404(self, client):
-        client.app.state.hybrid_retriever.retrieve.return_value = ([], found(0)[1])
+        client.app.state.hybrid_retriever.retrieve_steps.side_effect = fake_search([], found(0)[1])
         assert self.ask(client).status_code == 404
 
     def test_internal_errors_are_not_shown(self, client):
-        client.app.state.hybrid_retriever.retrieve.side_effect = RuntimeError("secret path")
+        client.app.state.hybrid_retriever.retrieve_steps.side_effect = RuntimeError("secret path")
         response = self.ask(client)
         assert response.status_code == 500 and "secret" not in response.text
 
@@ -111,7 +143,7 @@ class TestAnswerModelChoice:
 
     def test_no_model_is_reported_not_crashed(self):
         with pytest.raises(LLMUnavailable):
-            RAGGenerator(None).generate("q", [])
+            next(RAGGenerator(None).stream("q", []))
 
 
 class TestQuerySchema:
