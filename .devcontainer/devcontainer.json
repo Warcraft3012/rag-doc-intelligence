@@ -1,0 +1,18 @@
+{
+  "name": "RAG Document Intelligence",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11",
+  "hostRequirements": { "cpus": 2, "memory": "8gb" },
+  "containerEnv": {
+    // CPU build of torch: the default Linux build adds gigabytes of GPU libraries
+    "PIP_EXTRA_INDEX_URL": "https://download.pytorch.org/whl/cpu",
+    // Codespaces shows the app through its own address, which Streamlit would refuse
+    "STREAMLIT_SERVER_ENABLE_CORS": "false",
+    "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION": "false"
+  },
+  "postAttachCommand": "python run.py --no-browser",
+  "forwardPorts": [8501],
+  "portsAttributes": {
+    "8501": { "label": "App", "onAutoForward": "openPreview" },
+    "8000": { "label": "API", "onAutoForward": "ignore" }
+  }
+}

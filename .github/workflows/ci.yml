@@ -42,3 +42,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Docker image
         run: docker build -t rag-doc-intelligence:ci .
+      - name: Start it and ask a question
+        run: |
+          docker compose up -d --build --wait --wait-timeout 1200 || { docker compose logs; exit 1; }
+          curl -sf localhost:8000/query -H "Content-Type: application/json" -d '{"question": "How do Python dataclasses work?"}' | tee answer.json | head -c 600
+          grep -q 'PEP 557' answer.json
+          curl -sf -o /dev/null localhost:8501
+
+  one-command-start:
+    runs-on: ubuntu-latest
+    env:
+      PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Start it and ask a question
+        run: |
+          python run.py --no-browser > run.log 2>&1 &
+          timeout 1200 sh -c 'until grep -q "^Ready" run.log; do kill -0 '$!' || exit 1; sleep 3; done' || { cat run.log; exit 1; }
+          curl -sf localhost:8000/query -H "Content-Type: application/json" -d '{"question": "How do Python dataclasses work?"}' | tee answer.json | head -c 600
+          grep -q 'PEP 557' answer.json
+          curl -sf -o /dev/null localhost:8501

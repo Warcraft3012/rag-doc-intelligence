@@ -70,11 +70,38 @@ Without any setup it finds and shows the matching passages. To get written answe
 - **Groq:** set `GROQ_API_KEY` (free key at [console.groq.com](https://console.groq.com)).
 - **Ollama:** set `OLLAMA_MODEL` to a model you have pulled. No key needed. Small models that think first can be slow: `qwen3:4b` took 16 to 80 seconds on a laptop, and 2 of 12 questions got no answer.
 
+### In your browser, free
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Warcraft3012/rag-doc-intelligence)
+
+GitHub Codespaces runs your own private copy, so you install nothing. Create the codespace and wait for the first start; the app then opens beside the code. If it doesn't, open port 8501 in the **Ports** tab.
+
+- A free GitHub account includes about 60 hours a month on the 2-core machine. Stop or delete the codespace when you finish.
+- For written answers, add a [Codespaces secret](https://github.com/settings/codespaces) named `GROQ_API_KEY` for this repository.
+
 ### With Docker
 
 ```bash
 docker compose up --build        # app: http://localhost:8501
 ```
+
+### On a public server
+
+The app needs about 2.5 GB of memory, which is more than most free hosts give. On a Linux server with at least 4 GB, Docker and a domain name:
+
+1. Clone the project, add your key to `.env`, and run `docker compose up -d --build`. The app is then reachable from that server only.
+2. Put a password and HTTPS in front with [Caddy](https://caddyserver.com). Run `caddy hash-password`, then use this `Caddyfile`:
+
+```
+your-domain.com {
+    basic_auth {
+        yourname <the hash>
+    }
+    reverse_proxy 127.0.0.1:8501
+}
+```
+
+Everyone with the password shares the same documents and your key's usage limit.
 
 ## API
 
