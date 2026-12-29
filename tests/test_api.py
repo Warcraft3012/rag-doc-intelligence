@@ -124,10 +124,16 @@ class TestOtherRoutes:
             ("files", ("broken.pdf", b"not a pdf")),
         ]
         body = client.post("/ingest/files", files=files).json()
-        assert body["doc_ids"] == ["good", "plain"]
+        assert [d.rsplit("-", 1)[0] for d in body["doc_ids"]] == ["good", "plain"]
         assert [e.split(":")[0] for e in body["errors"]] == ["virus.exe", "big.txt", "broken.pdf"]
         docs = client.app.state.ingestion_pipeline.ingest_documents.call_args.args[0]
         assert [d["metadata"]["title"] for d in docs] == ["A title", "plain"]
+
+    def test_same_name_different_text_are_two_documents(self, client):
+        def upload(text):
+            files = [("files", ("report.txt", text))]
+            return client.post("/ingest/files", files=files).json()["doc_ids"]
+        assert upload(b"One") == upload(b"One") != upload(b"Two")
 
     def test_nothing_added_is_an_error(self, client):
         response = client.post("/ingest/files", files=[("files", ("a.exe", b"x"))])

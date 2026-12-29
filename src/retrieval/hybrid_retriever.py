@@ -17,7 +17,6 @@ vary per query. Normalising scores introduces bias. RRF operates only on *ranks*
 (positions in each list), making it:
   - Scale-invariant: no normalisation needed
   - Robust: top results from either list get high fused scores
-  - Empirically strong: consistently outperforms score-level fusion on BEIR
 
 RRF formula:  score(d) = Σ 1 / (k + rank(d, Lᵢ))   where k=60 (standard)
 """

@@ -373,7 +373,7 @@ elif page == "📊 Accuracy":
             }
             for name, m in report["modes"].items()
         ])
-        refusal = report["refusal"]
+        refusal = report["refusal_fresh"]
         st.markdown("### Does it admit when the documents don't have the answer?")
         c1, c2 = st.columns(2)
         c1.metric(
@@ -382,7 +382,8 @@ elif page == "📊 Accuracy":
         )
         c2.metric(
             "Answerable, refused",
-            f"{refusal['answerable_wrongly_refused']} of {report['num_questions']}",
+            f"{refusal['answerable_wrongly_refused']} of {refusal['answerable_total']}",
         )
+        st.caption("Measured on fresh questions, not the ones used to choose the cut-off.")
         with st.expander("Full report"):
             st.json(report)

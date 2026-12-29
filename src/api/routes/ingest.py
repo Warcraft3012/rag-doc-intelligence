@@ -4,6 +4,7 @@ src/api/routes/ingest.py
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import tempfile
 from pathlib import Path
@@ -61,7 +62,8 @@ def ingest_files(request: Request, files: list[UploadFile] = File(...)) -> Inges
                 logger.exception("Could not read %s", name)
                 errors.append(f"{name}: could not be read")
                 continue
-            doc["doc_id"] = Path(name).stem
+            # The text is part of the id, so two different files called report.pdf are both kept
+            doc["doc_id"] = f"{Path(name).stem}-{hashlib.sha256(doc['text'].encode()).hexdigest()[:8]}"
             doc["metadata"].update(filename=name, source=name)
             if doc["metadata"]["title"] == path.stem:  # no title inside the file
                 doc["metadata"]["title"] = Path(name).stem

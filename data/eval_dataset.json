@@ -1,5 +1,5 @@
 {
-  "about": "80 questions written by a local qwen3:4b model, each with the sentence that answers it copied word for word from the document, plus 20 questions the documents do not answer.",
+  "about": "80 questions written by a local qwen3:4b model, each with the sentence that answers it copied word for word from the document, plus 20 questions the documents do not answer. The fresh questions were written later by Claude, after the refusal cut-off was chosen, and only test that cut-off. The statements test the answer check: each true one is followed by a version with one fact changed.",
   "answerable": [
     {
       "question": "What naming conventions should be used for public API components to ensure consistency and clarity?",
@@ -423,5 +423,316 @@
     "How does the garbage collector work in Java?",
     "How do I install Docker on Ubuntu?",
     "What are the side effects of ibuprofen?"
+  ],
+  "fresh_answerable": [
+    {
+      "question": "How many spaces should I use per indentation level?",
+      "doc_id": "pep-0008"
+    },
+    {
+      "question": "Should binary operators go before or after a line break?",
+      "doc_id": "pep-0008"
+    },
+    {
+      "question": "What does the Zen of Python say about errors passing silently?",
+      "doc_id": "pep-0020"
+    },
+    {
+      "question": "What should a one-line docstring look like?",
+      "doc_id": "pep-0257"
+    },
+    {
+      "question": "Which two methods does a context manager need for the with statement?",
+      "doc_id": "pep-0343"
+    },
+    {
+      "question": "What is sys.meta_path used for when importing modules?",
+      "doc_id": "pep-0302"
+    },
+    {
+      "question": "What arguments does a WSGI application object receive?",
+      "doc_id": "pep-0333"
+    },
+    {
+      "question": "Which file marks a folder as a Python virtual environment?",
+      "doc_id": "pep-0405"
+    },
+    {
+      "question": "Which operator was added for matrix multiplication?",
+      "doc_id": "pep-0465"
+    },
+    {
+      "question": "What does the Any type mean for a type checker?",
+      "doc_id": "pep-0484"
+    },
+    {
+      "question": "Which keywords declare a coroutine function?",
+      "doc_id": "pep-0492"
+    },
+    {
+      "question": "Why were f-strings added when Python already had other ways to format strings?",
+      "doc_id": "pep-0498"
+    },
+    {
+      "question": "How do I make a data class read-only after it is created?",
+      "doc_id": "pep-0557"
+    },
+    {
+      "question": "Why is it called the walrus operator?",
+      "doc_id": "pep-0572"
+    },
+    {
+      "question": "Can I write list[int] without importing List from typing?",
+      "doc_id": "pep-0585"
+    },
+    {
+      "question": "How do I declare a TypedDict where not all keys are needed?",
+      "doc_id": "pep-0589"
+    },
+    {
+      "question": "What problem does ParamSpec solve for decorators?",
+      "doc_id": "pep-0612"
+    },
+    {
+      "question": "How can I remove a prefix from a string safely?",
+      "doc_id": "pep-0616"
+    },
+    {
+      "question": "How do I make zip fail when the inputs have different lengths?",
+      "doc_id": "pep-0618"
+    },
+    {
+      "question": "How can a program raise several unrelated exceptions at the same time?",
+      "doc_id": "pep-0654"
+    },
+    {
+      "question": "How do I mark a single TypedDict key as optional?",
+      "doc_id": "pep-0655"
+    },
+    {
+      "question": "How do I attach a note to an exception?",
+      "doc_id": "pep-0678"
+    },
+    {
+      "question": "What does dataclass_transform let library authors do?",
+      "doc_id": "pep-0681"
+    },
+    {
+      "question": "How much faster are comprehensions after they were inlined?",
+      "doc_id": "pep-0709"
+    },
+    {
+      "question": "Who is the release manager for Python 3.13?",
+      "doc_id": "pep-0719"
+    }
+  ],
+  "fresh_unanswerable": [
+    "How long should I boil an egg?",
+    "Who painted the Mona Lisa?",
+    "What is the tallest mountain in Africa?",
+    "How do I renew a passport?",
+    "What are the symptoms of iron deficiency?",
+    "How do I change a car tyre?",
+    "Which planet has the most moons?",
+    "How do I write a CSS media query for mobile screens?",
+    "How do I create an index in PostgreSQL?",
+    "What is a Kubernetes ingress controller?",
+    "How do I use pattern matching in Scala?",
+    "How do I handle errors in Go?",
+    "What is the difference between let and const in JavaScript?",
+    "How do I squash commits in git?",
+    "How do I set up an nginx reverse proxy?",
+    "How do I fit a linear regression with scikit-learn?",
+    "How do I resize an image with Pillow?",
+    "How do I create a FastAPI endpoint that accepts a file?",
+    "How do I schedule a cron job on Linux?",
+    "How do smart pointers work in C++?",
+    "How do I read a CSV file with pandas?",
+    "How do I use Redis as a cache?",
+    "What does HTTP status code 418 mean?",
+    "How do I write a unit test with JUnit?",
+    "How do I deploy a website to Netlify?"
+  ],
+  "statements": [
+    {
+      "doc_id": "pep-0008",
+      "evidence": "Limit all lines to a maximum of 79 characters",
+      "true": "PEP 8 limits lines to a maximum of 79 characters.",
+      "altered": "PEP 8 limits lines to a maximum of 120 characters."
+    },
+    {
+      "doc_id": "pep-0008",
+      "evidence": "Use 4 spaces per indentation level",
+      "true": "PEP 8 recommends 4 spaces per indentation level.",
+      "altered": "PEP 8 recommends 2 spaces per indentation level."
+    },
+    {
+      "doc_id": "pep-0008",
+      "evidence": "Spaces are the preferred indentation method",
+      "true": "Spaces are the preferred indentation method in PEP 8.",
+      "altered": "Tabs are the preferred indentation method in PEP 8."
+    },
+    {
+      "doc_id": "pep-0008",
+      "evidence": "Surround top-level function and class definitions with two blank lines",
+      "true": "Top-level functions and classes should be surrounded by two blank lines.",
+      "altered": "Top-level functions and classes should be surrounded by four blank lines."
+    },
+    {
+      "doc_id": "pep-0020",
+      "evidence": "Explicit is better than implicit",
+      "true": "The Zen of Python says explicit is better than implicit.",
+      "altered": "The Zen of Python says implicit is better than explicit."
+    },
+    {
+      "doc_id": "pep-0257",
+      "evidence": "Triple quotes are used even though the string fits on one line",
+      "true": "Docstrings use triple quotes even when the string fits on one line.",
+      "altered": "Docstrings use single quotes when the string fits on one line."
+    },
+    {
+      "doc_id": "pep-0289",
+      "evidence": "The loop variable",
+      "true": "The loop variable of a generator expression is not exposed to the surrounding function.",
+      "altered": "The loop variable of a generator expression is exposed to the surrounding function."
+    },
+    {
+      "doc_id": "pep-0333",
+      "evidence": "The server or gateway invokes the application callable once for each request",
+      "true": "A WSGI server calls the application once for each request it receives.",
+      "altered": "A WSGI server calls the application twice for each request it receives."
+    },
+    {
+      "doc_id": "pep-0405",
+      "evidence": "By default, a virtual environment is entirely isolated from the system-level site-packages",
+      "true": "By default, a virtual environment is isolated from the system site-packages directories.",
+      "altered": "By default, a virtual environment includes the system site-packages directories."
+    },
+    {
+      "doc_id": "pep-0428",
+      "evidence": "always uses forward slashes, even under Windows",
+      "true": "The repr() of a path uses forward slashes even on Windows.",
+      "altered": "The repr() of a path uses backslashes on Windows."
+    },
+    {
+      "doc_id": "pep-0448",
+      "evidence": "all the others require * unpacking",
+      "true": "Dictionaries require ** unpacking.",
+      "altered": "Dictionaries require * unpacking."
+    },
+    {
+      "doc_id": "pep-0465",
+      "evidence": "__matmul__",
+      "true": "The @ operator calls the __matmul__ method.",
+      "altered": "The @ operator calls the __mul__ method."
+    },
+    {
+      "doc_id": "pep-0465",
+      "evidence": "the only reason numpy.matrix remains a supported part of numpy",
+      "true": "The teaching use case is the only reason numpy.matrix is still supported.",
+      "altered": "Speed is the only reason numpy.matrix is still supported."
+    },
+    {
+      "doc_id": "pep-0492",
+      "evidence": "a RuntimeWarning is raised if it was never awaited on",
+      "true": "A RuntimeWarning is raised if a coroutine is garbage collected without being awaited.",
+      "altered": "A SyntaxError is raised if a coroutine is garbage collected without being awaited."
+    },
+    {
+      "doc_id": "pep-0498",
+      "evidence": "will use that value’s __format__ method",
+      "true": "F-strings convert embedded values with their __format__ method.",
+      "altered": "F-strings convert embedded values with their __repr__ method."
+    },
+    {
+      "doc_id": "pep-0515",
+      "evidence": "will be allowed and group by 4 digits",
+      "true": "For the b, x and o format specifiers, underscores group by 4 digits.",
+      "altered": "For the b, x and o format specifiers, underscores group by 3 digits."
+    },
+    {
+      "doc_id": "pep-0544",
+      "evidence": "all of them must be implemented by an explicit subclass before it can be instantiated",
+      "true": "Abstract methods must be implemented by an explicit subclass before it can be instantiated.",
+      "altered": "Abstract methods can be left out of an explicit subclass and it can still be instantiated."
+    },
+    {
+      "doc_id": "pep-0591",
+      "evidence": "may only be used as the outermost type in assignments or variable annotations",
+      "true": "Final may only be used as the outermost type in an annotation.",
+      "altered": "Final may be nested anywhere inside another type in an annotation."
+    },
+    {
+      "doc_id": "pep-0593",
+      "evidence": "This PEP adds an Annotated type to the typing module",
+      "true": "PEP 593 adds Annotated to the typing module.",
+      "altered": "PEP 593 adds Annotated to the collections module."
+    },
+    {
+      "doc_id": "pep-0618",
+      "evidence": "ValueError",
+      "true": "With strict=True, zip raises a ValueError when the inputs have different lengths.",
+      "altered": "With strict=True, zip raises a TypeError when the inputs have different lengths."
+    },
+    {
+      "doc_id": "pep-0634",
+      "evidence": "A wildcard pattern always succeeds",
+      "true": "A wildcard pattern always succeeds.",
+      "altered": "A wildcard pattern always fails."
+    },
+    {
+      "doc_id": "pep-0647",
+      "evidence": "The decorator approach is inferior because it requires runtime evaluation of the type",
+      "true": "The decorator approach was judged inferior because it needs runtime evaluation of the type.",
+      "altered": "The decorator approach was judged better because it avoids runtime evaluation of the type."
+    },
+    {
+      "doc_id": "pep-0654",
+      "evidence": "A new syntax except* for handling ExceptionGroups",
+      "true": "PEP 654 adds the except* syntax for handling exception groups.",
+      "altered": "PEP 654 adds the finally* syntax for handling exception groups."
+    },
+    {
+      "doc_id": "pep-0678",
+      "evidence": "BaseException.add_note(note)",
+      "true": "PEP 678 adds an add_note method to BaseException.",
+      "altered": "PEP 678 adds a remove_note method to BaseException."
+    },
+    {
+      "doc_id": "pep-0695",
+      "evidence": "we ultimately rejected it for two reasons",
+      "true": "Angle brackets for type parameters were considered and rejected.",
+      "altered": "Angle brackets for type parameters were considered and accepted."
+    },
+    {
+      "doc_id": "pep-0698",
+      "evidence": "takes around 100 microseconds",
+      "true": "The @overrides.overrides implementation is estimated to take around 100 microseconds.",
+      "altered": "The @overrides.overrides implementation is estimated to take around 100 milliseconds."
+    },
+    {
+      "doc_id": "pep-0702",
+      "evidence": "A new decorator @deprecated() is added to the warnings module",
+      "true": "The @deprecated decorator is added to the warnings module.",
+      "altered": "The @deprecated decorator is added to the functools module."
+    },
+    {
+      "doc_id": "pep-0709",
+      "evidence": "up to 2x faster for a microbenchmark of a comprehension alone",
+      "true": "Inlining makes a comprehension alone up to 2x faster in a microbenchmark.",
+      "altered": "Inlining makes a comprehension alone up to 10x faster in a microbenchmark."
+    },
+    {
+      "doc_id": "pep-0719",
+      "evidence": "3.13 Release Manager: Thomas Wouters",
+      "true": "Thomas Wouters is the release manager for Python 3.13.",
+      "altered": "Steve Dower is the release manager for Python 3.13."
+    },
+    {
+      "doc_id": "pep-0729",
+      "evidence": "each member serves at most five consecutive years before resigning",
+      "true": "Typing Council members are expected to serve at most five years in a row.",
+      "altered": "Typing Council members are expected to serve at most ten years in a row."
+    }
   ]
 }

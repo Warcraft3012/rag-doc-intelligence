@@ -31,27 +31,35 @@ The search models are free and run on your machine. Only Groq needs a key.
 
 | Search | First result | Top 3 | Top 5 | MRR | Typical time |
 |---|---|---|---|---|---|
-| Meaning search only | 52% | 70% | 75% | 0.61 | 14 ms |
-| Keyword search only | 61% | 70% | 72% | 0.66 | 7 ms |
-| Both combined | 55% | 78% | 81% | 0.66 | 23 ms |
-| Both + reranking | 75% | 88% | 88% | 0.81 | 790 ms |
+| Meaning search only | 52% | 70% | 75% | 0.61 | 18 ms |
+| Keyword search only | 61% | 70% | 72% | 0.66 | 9 ms |
+| Keyword + reranking | 68% | 76% | 76% | 0.71 | 800 ms |
+| Both combined | 55% | 78% | 81% | 0.66 | 33 ms |
+| Both + reranking | 75% | 88% | 88% | 0.81 | 930 ms |
 
 MRR is the mean reciprocal rank: 1.0 would mean the evidence is always in the first result. Times are for search only, on a 12-thread laptop CPU without a graphics card.
 
-It stopped 15 of 20 questions that the documents can't answer before they reached the LLM, and wrongly stopped 0 of 80 that they can. The cut-off was chosen on these same questions, so expect somewhat worse on others.
+Questions the documents can't answer should be stopped before they reach the LLM:
+
+| Tested on | Unanswerable, stopped | Answerable, wrongly stopped |
+|---|---|---|
+| The questions used to choose the cut-off | 15 of 20 | 0 of 80 |
+| Fresh questions, written afterwards | 18 of 25 | 0 of 25 |
+
+The LLM is told to refuse the rest. With reranking switched off there is no cut-off, so only the LLM can refuse.
 
 ### Answer check
 
 | Tested on | Supported sentences passed | Unsupported sentences flagged |
 |---|---|---|
-| 36 true and 36 altered sentences | 89% | 97% |
+| 30 true sentences, and the same 30 with one fact changed | 19 of 30 | 27 of 30 |
 | 17 sentences from real `qwen3:4b` answers, judged by hand | 12 of 15 | 2 of 2 |
 
-It takes about 0.2 seconds per sentence. Treat a warning as "look at the source", not as "this is wrong": sentences that combine several facts are sometimes flagged although they are right.
+It takes about 0.2 seconds per sentence. Treat a warning as "look at the source", not as "this is wrong": about a third of the true sentences were flagged. One cause is that the check doesn't see document titles, so it can't confirm a sentence like "PEP 678 adds…".
 
-**Limits of the search test:** a small local model wrote the questions, so a difference of 2 or 3 questions is noise.
+**Limits of the search test:** a small local model wrote the questions, so a difference of 2 or 3 questions is noise. The fresh questions and the true and altered sentences were written by Claude, and are small sets too.
 
-Repeat the search test with `python scripts/run_eval.py`.
+Repeat all of this, except the sentences judged by hand, with `python scripts/run_eval.py`. It takes about 9 minutes.
 
 ## Run it
 
@@ -109,7 +117,7 @@ Everyone with the password shares the same documents and your key's usage limit.
 |---|---|
 | `POST /query` | `{"question": "...", "top_k": 5, "use_reranking": true, "filter_doc_id": null}` |
 | `POST /query/stream` | The same, live: one JSON object per line for each step and piece of the answer |
-| `POST /ingest/files` | Upload PDF, TXT, MD or RST files |
+| `POST /ingest/files` | Upload PDF, TXT, MD or RST files. Files with the same name but different text are both kept, so an edited file does not replace its old version |
 | `POST /ingest/urls` | Add public web pages: `{"urls": ["https://..."]}` |
 | `GET /evaluate` | The saved accuracy report |
 | `GET /health` | Status, index size and models |

@@ -39,24 +39,6 @@ RAG_PROMPT = ChatPromptTemplate.from_messages([
 ])
 
 
-# ── Standalone question rewriter (for conversational RAG) ─────────────────────
-_REWRITE_SYSTEM = """Given a conversation history and a follow-up question, rewrite the follow-up
-into a standalone question that captures all necessary context from the history.
-Return ONLY the rewritten question, nothing else."""
-
-_REWRITE_HUMAN = """Conversation history:
-{chat_history}
-
-Follow-up question: {question}
-
-Standalone question:"""
-
-QUESTION_REWRITE_PROMPT = ChatPromptTemplate.from_messages([
-    SystemMessagePromptTemplate.from_template(_REWRITE_SYSTEM),
-    HumanMessagePromptTemplate.from_template(_REWRITE_HUMAN),
-])
-
-
 def format_context(passages: list[str]) -> str:
     """Number the passages, so the answer can cite them as [1], [2]."""
     return "\n\n---\n\n".join(f"[{i}] {text}" for i, text in enumerate(passages, 1))

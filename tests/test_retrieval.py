@@ -4,6 +4,8 @@ tests/test_retrieval.py
 Unit tests for retrieval components: BM25, RRF fusion, hybrid pipeline.
 """
 
+from unittest.mock import MagicMock
+
 import chromadb
 import numpy as np
 import pytest
@@ -168,3 +170,10 @@ class TestHybridRetrieval:
         result = pipeline.ingest_documents([make_doc("a", "   ")])
         assert result.doc_ids == [] and "no readable text" in result.errors[0]
         assert pipeline.collection.count() == 1
+
+    def test_failed_save_keeps_the_old_version(self, pipeline, monkeypatch):
+        pipeline.ingest_documents([make_doc("a", "old text")])
+        with monkeypatch.context() as m:
+            m.setattr(type(pipeline.collection), "upsert", MagicMock(side_effect=RuntimeError("disk full")))
+            assert pipeline.ingest_documents([make_doc("a", "new text")]).errors
+        assert "old text" in pipeline.collection.get()["documents"][0]

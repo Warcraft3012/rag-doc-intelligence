@@ -2,7 +2,7 @@
 src/ingestion/chunker.py
 
 Production chunking pipeline:
-  1. Recursive character splitting respects code blocks and paragraphs.
+  1. Recursive character splitting, at paragraph breaks where possible.
   2. A second pass merges orphan chunks (< min_chunk_size) with neighbours.
   3. Metadata is preserved and enriched per chunk.
 """
@@ -38,7 +38,7 @@ class DocumentChunker:
     Strategy
     --------
     - Primary splitter: RecursiveCharacterTextSplitter with a hierarchy of
-      separators tuned for technical docs (code fences > paragraphs > sentences).
+      separators (sections > paragraphs > lines > sentences > words).
     - Second pass: merge orphan chunks shorter than `min_chunk_size` to prevent
       embedding near-empty vectors that pollute retrieval results.
     """

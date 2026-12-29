@@ -13,7 +13,7 @@ transformer, enabling token-level attention across both. This captures
 subtle relevance signals that bi-encoders miss — at the cost of O(N) inference
 instead of a single dot product.
 
-We apply cross-encoders only to the top-K candidates (typically 20) from
+We apply cross-encoders only to the top candidates (10 by default) from
 hybrid retrieval, because this is the slowest part of the search.
 """
 

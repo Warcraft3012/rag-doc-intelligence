@@ -143,15 +143,17 @@ class IngestionPipeline:
         texts = [f"{title}\n{c.text}" if title else c.text for c in chunks]
         embeddings = self.embedder.embed_texts(texts)
 
-        # Old chunks go only once the new ones are ready.
-        self.collection.delete(where={"doc_id": raw_doc["doc_id"]})
-
+        # Save first, then remove what a longer old version left over: a failure
+        # in between can leave extra passages, but never lose the document.
         self.collection.upsert(
             ids=[c.chunk_id for c in chunks],
             documents=texts,
             embeddings=embeddings.tolist(),
             metadatas=[c.metadata for c in chunks],
         )
+        stored = self.collection.get(where={"doc_id": raw_doc["doc_id"]}, include=[])["ids"]
+        if leftover := list(set(stored) - {c.chunk_id for c in chunks}):
+            self.collection.delete(ids=leftover)
 
         logger.debug("Upserted %d chunks for doc_id=%s", len(chunks), raw_doc["doc_id"])
         return len(chunks)
