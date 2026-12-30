@@ -1,8 +1,12 @@
 # 🔍 RAG Document Intelligence
 
+[![CI](https://github.com/Warcraft3012/rag-doc-intelligence/actions/workflows/ci.yml/badge.svg)](https://github.com/Warcraft3012/rag-doc-intelligence/actions/workflows/ci.yml)
+
 Ask questions about your documents and get answers with their sources. It is a retrieval-augmented generation (RAG) system: it finds the relevant passages first, then a language model answers from those passages only.
 
 It combines keyword and meaning-based search, re-sorts the results with a reranking model, says so when the documents don't cover a question, checks each sentence of its answers against the sources, and comes with an accuracy test you can repeat.
+
+![The Accuracy page: five versions of the search compared, and how often it refuses questions the documents cannot answer](docs/accuracy.png)
 
 ## How it works
 
