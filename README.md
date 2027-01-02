@@ -131,6 +131,7 @@ Everyone with the password shares the same documents and your key's usage limit.
 ## Safety
 
 - Web pages are fetched only from public addresses, checked again on every redirect, so the server can't be used to reach a private network.
+- The API refuses requests from other websites, so a page open in your browser can't read or change your documents.
 - There is no login or rate limit. Run it on your own computer, or add both before opening it to others.
 
 ## Development

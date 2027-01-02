@@ -33,7 +33,6 @@ class RankedResult:
     chunk_id: str
     text: str
     rerank_score: float       # relevance from 0 to 1
-    retrieval_score: float    # original hybrid score
     metadata: dict[str, Any]
 
 
@@ -45,17 +44,14 @@ class CrossEncoderReranker:
     ----------
     model_name : HuggingFace model id for the cross-encoder.
     onnx_file  : Compressed weights inside the model repository. Empty = full model.
-    batch_size : Number of (query, doc) pairs to score per forward pass.
     """
 
     def __init__(
         self,
         model_name: str = "Alibaba-NLP/gte-reranker-modernbert-base",
         onnx_file: str = "",
-        batch_size: int = 32,
     ):
         self.model_name = model_name
-        self.batch_size = batch_size
         logger.info("Loading cross-encoder: %s %s", model_name, onnx_file)
         if onnx_file:
             import onnxruntime
@@ -75,9 +71,7 @@ class CrossEncoderReranker:
             self._score = self._score_full
 
     def _score_full(self, pairs: list[tuple[str, str]]) -> np.ndarray:
-        return np.asarray(
-            self._model.predict(pairs, batch_size=self.batch_size, show_progress_bar=False)
-        )
+        return np.asarray(self._model.predict(pairs, show_progress_bar=False))
 
     def _score_onnx(self, pairs: list[tuple[str, str]]) -> np.ndarray:
         inputs = self._tokenizer(
@@ -98,7 +92,7 @@ class CrossEncoderReranker:
         Parameters
         ----------
         query      : Original user query.
-        candidates : List of dicts with keys: chunk_id, text, score, metadata.
+        candidates : List of dicts with keys: chunk_id, text, metadata.
         top_k      : Number of results to return after re-ranking.
 
         Returns
@@ -125,7 +119,6 @@ class CrossEncoderReranker:
                 chunk_id=cand["chunk_id"],
                 text=cand["text"],
                 rerank_score=float(score),
-                retrieval_score=float(cand.get("score", 0.0)),
                 metadata=cand.get("metadata", {}),
             )
             for score, cand in scored[:top_k]

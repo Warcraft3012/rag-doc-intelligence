@@ -8,6 +8,7 @@ Connects to the FastAPI backend via HTTP.
 import html
 import json
 import os
+import re
 from collections.abc import Iterator
 
 import httpx
@@ -124,9 +125,9 @@ def show_steps(times: dict[str, float], notes: dict[str, str], finished: bool) -
     st.markdown(f'<div class="steps" role="status">{"".join(cards)}</div>', unsafe_allow_html=True)
 
 
-def show_answer_text(text: str) -> None:
-    # Never as HTML, and without images: text planted in a document could use either
-    st.markdown(text.replace("![", "["))
+def no_images(text: str) -> str:
+    """An image planted in a document could send the answer to another site, so show a link."""
+    return re.sub(r"!+\[", "[", text)
 
 
 def show_checks(result: dict) -> None:
@@ -142,7 +143,7 @@ def show_checks(result: dict) -> None:
     with st.expander("See the check for each sentence", expanded=backed < len(checks)):
         for c in checks:
             label = f"✅ Source {c['source']}" if c["supported"] else "⚠️ Not clearly supported"
-            st.markdown(f"**{label}** · {c['text'].replace('![', '[')}")
+            st.markdown(f"**{label}** · {no_images(c['text'])}")
 
 
 def show_sources(sources: list[dict]) -> None:
@@ -191,7 +192,7 @@ def show_question(events: Iterator[dict]) -> list[dict]:
         elif event["event"] == "token":
             text += event["text"]
             with body.container(border=True):
-                show_answer_text(text + " ▌")
+                st.markdown(no_images(text) + " ▌")
             continue
         elif event["event"] == "error":
             bar.empty()
@@ -219,9 +220,9 @@ def show_result(result: dict, steps: list[dict]) -> None:
     st.markdown("### Answer")
     if result["status"] == "answered":
         with st.container(border=True):
-            show_answer_text(result["answer"])
+            st.markdown(no_images(result["answer"]))
     else:
-        st.info(result["answer"])
+        st.info(no_images(result["answer"]))
     show_checks(result)
     if result["sources"]:
         st.markdown("### Sources")

@@ -12,7 +12,7 @@ import logging
 import sys
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
 
 from configs.settings import get_settings
 from src.components import build_components
@@ -38,7 +38,7 @@ async def lifespan(app: FastAPI):
     All ML models and DB connections are initialised here once.
     """
     settings = get_settings()
-    logger.info("🚀 Starting RAG Document Intelligence Platform v%s", APP_VERSION)
+    logger.info("Starting RAG Document Intelligence Platform v%s", APP_VERSION)
 
     parts = build_components(settings)
     if parts.pipeline.bm25_index.corpus_size == 0:
@@ -54,10 +54,23 @@ async def lifespan(app: FastAPI):
     app.state.generator = parts.generator
     app.state.checker = parts.checker
 
-    logger.info("✅ All systems ready. API is live.")
+    logger.info("All systems ready. API is live.")
     yield
 
     logger.info("Shutting down...")
+
+
+def local_only(request: Request) -> None:
+    """
+    There is no login, so refuse other websites that reach this server through the
+    visitor's browser: by a direct request (Origin) or by a renamed address (Host).
+    """
+    origin = request.headers.get("origin")
+    # "api" is the name the Streamlit container uses, see docker-compose.yml
+    if request.url.hostname not in ("localhost", "127.0.0.1", "api") or (
+        origin is not None and origin != f"http://{request.headers['host']}"
+    ):
+        raise HTTPException(403, "Local use only.")
 
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
@@ -70,6 +83,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         docs_url="/docs",
         redoc_url="/redoc",
+        dependencies=[Depends(local_only)],
     )
 
     # ── Register routers ──────────────────────────────────────────────────────

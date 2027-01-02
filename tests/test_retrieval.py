@@ -118,7 +118,7 @@ class FakeReranker:
         self.seen = len(candidates)
         ranked = sorted(candidates, key=lambda c: "walrus" in c["text"], reverse=True)[:top_k]
         return [
-            RankedResult(c["chunk_id"], c["text"], float("walrus" in c["text"]), c["score"], c["metadata"])
+            RankedResult(c["chunk_id"], c["text"], float("walrus" in c["text"]), c["metadata"])
             for c in ranked
         ]
 

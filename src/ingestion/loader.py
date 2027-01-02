@@ -79,18 +79,12 @@ class DocumentLoader:
         else:
             raise ValueError(f"unsupported file type {suffix or '(none)'}")
 
-    def load_directory(
-        self,
-        directory: str | Path,
-        glob: str = "**/*",
-        extensions: set[str] | None = None,
-    ) -> list[RawDocument]:
+    def load_directory(self, directory: str | Path) -> list[RawDocument]:
         directory = Path(directory)
-        extensions = extensions or SUPPORTED_EXTENSIONS
 
         docs: list[RawDocument] = []
-        for filepath in sorted(directory.glob(glob)):
-            if filepath.is_file() and filepath.suffix.lower() in extensions:
+        for filepath in sorted(directory.glob("**/*")):
+            if filepath.is_file() and filepath.suffix.lower() in SUPPORTED_EXTENSIONS:
                 try:
                     doc = self.load_file(filepath)
                     docs.append(doc)
@@ -165,16 +159,6 @@ class DocumentLoader:
                 finally:
                     response.close()
         raise ValueError("too many redirects")
-
-    def load_text(
-        self, text: str, doc_id: str, metadata: dict[str, Any] | None = None
-    ) -> RawDocument:
-        """Wrap a raw string as a document (useful for tests and API uploads)."""
-        return {
-            "text": text,
-            "doc_id": doc_id,
-            "metadata": metadata or {"source": "inline", "doc_type": "text"},
-        }
 
     # ── Private helpers ───────────────────────────────────────────────────────
 

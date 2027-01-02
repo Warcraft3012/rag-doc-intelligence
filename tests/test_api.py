@@ -24,7 +24,7 @@ from src.retrieval.hybrid_retriever import RetrievalDebugInfo, RetrievalResult, 
 
 def found(score):
     result = RetrievalResult("a_1", "A\nText.", score, {"title": "A", "doc_id": "a"}, rerank_score=score)
-    return [result], RetrievalDebugInfo("q", 1, 1, 1, 1, True, 5.0)
+    return [result], RetrievalDebugInfo(1, 1, 1, True, 5.0)
 
 
 def fake_search(results, debug):
@@ -52,7 +52,7 @@ def client(tmp_path):
     app.state.ingestion_pipeline.ingest_documents.side_effect = lambda docs: IngestionResult(
         [d["doc_id"] for d in docs], len(docs), 0.1, []
     )
-    return TestClient(app, raise_server_exceptions=False)
+    return TestClient(app, base_url="http://localhost:8000", raise_server_exceptions=False)
 
 
 class TestQuery:
@@ -135,6 +135,20 @@ class TestOtherRoutes:
             return client.post("/ingest/files", files=files).json()["doc_ids"]
         assert upload(b"One") == upload(b"One") != upload(b"Two")
 
+    @pytest.mark.parametrize("headers, status", [
+        ({}, 200),
+        ({"Origin": "http://localhost:8000"}, 200),
+        ({"Host": "api:8000"}, 200),
+        ({"Origin": "https://evil.example"}, 403),
+        ({"Origin": "null"}, 403),
+        ({"Host": "evil.example"}, 403),
+        ({"Host": "evil.example", "Origin": "http://evil.example"}, 403),
+    ])
+    def test_other_websites_are_refused(self, client, headers, status):
+        files = [("files", ("a.txt", b"Text"))]
+        assert client.post("/ingest/files", files=files, headers=headers).status_code == status
+        assert client.app.state.ingestion_pipeline.ingest_documents.called == (status == 200)
+
     def test_nothing_added_is_an_error(self, client):
         response = client.post("/ingest/files", files=[("files", ("a.exe", b"x"))])
         assert response.status_code == 400 and "a.exe" in response.json()["detail"]
@@ -213,10 +227,3 @@ class TestLoaderUnit:
         real_client = httpx.Client
         monkeypatch.setattr("src.ingestion.loader.httpx.Client", lambda **kw: real_client(transport=redirect))
         assert "not on the public internet" in DocumentLoader().load_urls(["http://ok.test/"])[1][0]
-
-    def test_load_text(self):
-        loader = DocumentLoader()
-        doc = loader.load_text("Some text content", doc_id="test_id")
-        assert doc["text"] == "Some text content"
-        assert doc["doc_id"] == "test_id"
-        assert "source" in doc["metadata"]

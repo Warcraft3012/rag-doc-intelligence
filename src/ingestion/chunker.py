@@ -121,30 +121,6 @@ class DocumentChunker:
         )
         return chunks
 
-    def chunk_documents(
-        self,
-        documents: list[dict[str, Any]],
-    ) -> list[Chunk]:
-        """
-        Batch-chunk multiple documents.
-
-        Each document dict must have keys: ``text``, ``doc_id``.
-        Optional key: ``metadata``.
-        """
-        all_chunks: list[Chunk] = []
-        for doc in documents:
-            chunks = self.chunk_document(
-                text=doc["text"],
-                doc_id=doc["doc_id"],
-                metadata=doc.get("metadata", {}),
-            )
-            all_chunks.extend(chunks)
-
-        logger.info(
-            "Chunked %d documents → %d total chunks", len(documents), len(all_chunks)
-        )
-        return all_chunks
-
     # ── Private helpers ───────────────────────────────────────────────────────
 
     @staticmethod

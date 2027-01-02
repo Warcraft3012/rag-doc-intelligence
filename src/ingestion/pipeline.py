@@ -103,10 +103,6 @@ class IngestionPipeline:
             errors=errors,
         )
 
-    def ingest_files(self, paths: list[str]) -> IngestionResult:
-        docs = [self.loader.load_file(p) for p in paths]
-        return self.ingest_documents(docs)
-
     def ingest_directory(self, directory: str) -> IngestionResult:
         docs = self.loader.load_directory(directory)
         return self.ingest_documents(docs)

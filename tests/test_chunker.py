@@ -65,16 +65,6 @@ class TestDocumentChunker:
         for chunk in chunks[:-1]:
             assert len(chunk.text) >= chunker.min_chunk_size
 
-    def test_batch_chunk_documents(self, chunker):
-        docs = [
-            {"text": "Document one. " * 50, "doc_id": "doc1"},
-            {"text": "Document two. " * 50, "doc_id": "doc2"},
-        ]
-        chunks = chunker.chunk_documents(docs)
-        doc_ids_in_chunks = {c.metadata["doc_id"] for c in chunks}
-        assert "doc1" in doc_ids_in_chunks
-        assert "doc2" in doc_ids_in_chunks
-
     def test_whitespace_normalisation(self, chunker):
         text = "Hello   world.\n\n\n\n\nNext paragraph."
         chunks = chunker.chunk_document(text, doc_id="ws")

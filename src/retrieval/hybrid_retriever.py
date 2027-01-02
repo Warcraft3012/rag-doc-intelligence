@@ -47,7 +47,6 @@ class RetrievalResult:
     metadata: dict[str, Any]
     bm25_rank: int | None = None
     dense_rank: int | None = None
-    rrf_score: float = 0.0
     rerank_score: float | None = None
 
     def to_citation(self) -> dict[str, Any]:
@@ -68,11 +67,9 @@ class RetrievalResult:
 @dataclass
 class RetrievalDebugInfo:
     """Diagnostic info for evaluation and observability."""
-    query: str
     bm25_candidates: int
     dense_candidates: int
     rrf_candidates: int
-    final_results: int
     reranking_used: bool
     latency_ms: float
     component_latencies: dict[str, float] = field(default_factory=dict)
@@ -190,7 +187,6 @@ class HybridRetriever:
                 metadata=data["metadata"],
                 bm25_rank=bm25_rank_map.get(cid),
                 dense_rank=dense_rank_map.get(cid),
-                rrf_score=data["rrf_score"],
             )
             for cid, data in fused.items()
         ]
@@ -206,7 +202,6 @@ class HybridRetriever:
                 {
                     "chunk_id": cid,
                     "text": data["text"],
-                    "score": data["rrf_score"],
                     "metadata": data["metadata"],
                 }
                 for cid, data in list(fused.items())[: max(self.rerank_k, top_k)]
@@ -227,7 +222,6 @@ class HybridRetriever:
                         metadata=r.metadata,
                         bm25_rank=bm25_rank_map.get(r.chunk_id),
                         dense_rank=dense_rank_map.get(r.chunk_id),
-                        rrf_score=fused.get(r.chunk_id, {}).get("rrf_score", 0.0),
                         rerank_score=r.rerank_score,
                     )
                 )
@@ -240,11 +234,9 @@ class HybridRetriever:
         total_latency = (time.perf_counter() - t_start) * 1000
 
         debug = RetrievalDebugInfo(
-            query=query,
             bm25_candidates=len(bm25_results),
             dense_candidates=len(dense_results),
             rrf_candidates=len(fused),
-            final_results=len(final_results),
             reranking_used=use_reranking and self.reranker is not None,
             latency_ms=total_latency,
             component_latencies=component_latencies,

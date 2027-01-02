@@ -11,18 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
 logger = logging.getLogger(__name__)
-
-
-def _batched(items: list, size: int) -> Iterator[list]:
-    for i in range(0, len(items), size):
-        yield items[i : i + size]
 
 
 class Embedder:
@@ -34,7 +28,6 @@ class Embedder:
     model_name   : HuggingFace model id or local path.
     batch_size   : Number of texts per inference call.
     cache_dir    : Directory for embedding cache. Set to None to disable.
-    normalize    : L2-normalize embeddings (required for cosine via dot product).
     """
 
     def __init__(
@@ -42,11 +35,9 @@ class Embedder:
         model_name: str = "BAAI/bge-small-en-v1.5",
         batch_size: int = 64,
         cache_dir: str | Path | None = ".cache/embeddings",
-        normalize: bool = True,
     ):
         self.model_name = model_name
         self.batch_size = batch_size
-        self.normalize = normalize
         self._cache_dir = Path(cache_dir) if cache_dir else None
 
         if self._cache_dir:
@@ -90,18 +81,16 @@ class Embedder:
             )
 
         # ── Batched inference ─────────────────────────────────────────────────
-        batch_embeddings: list[np.ndarray] = []
-        for batch in _batched(uncached_texts, self.batch_size):
-            emb = self._model.encode_document(
-                batch,
-                normalize_embeddings=self.normalize,
-                show_progress_bar=False,
-                convert_to_numpy=True,
+        if uncached_texts:
+            all_new = np.asarray(
+                self._model.encode_document(
+                    uncached_texts,
+                    batch_size=self.batch_size,
+                    normalize_embeddings=True,
+                    show_progress_bar=False,
+                ),
+                dtype=np.float32,
             )
-            batch_embeddings.append(emb)
-
-        if batch_embeddings:
-            all_new = np.vstack(batch_embeddings).astype(np.float32)
             for local_idx, global_idx in enumerate(uncached_indices):
                 result[global_idx] = all_new[local_idx]
                 if self._cache_dir:
@@ -112,7 +101,7 @@ class Embedder:
     def embed_query(self, query: str) -> np.ndarray:
         """Embed a question. Not cached: visitors' questions must not pile up on disk."""
         emb = self._model.encode_query(
-            query, normalize_embeddings=self.normalize, show_progress_bar=False
+            query, normalize_embeddings=True, show_progress_bar=False
         )
         return np.asarray(emb, dtype=np.float32)
 
